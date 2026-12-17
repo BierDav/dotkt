@@ -42,3 +42,30 @@ primitive-owner routing happens, so kotc stays pure. Also check the `IrBuiltIns.
 path in kotc. It receives operands whose types the frontend already widened (`pos + count` is Long and
 `limit` is Int, so FIR emits `Long.compareTo(Int)`). The bug can also be a missing implicit `toLong()` on
 `limit` if kotc trusts the intrinsic's declared parameter type.
+
+## Added finding (14:53)
+
+`libraries/stdlib/clr/builtins/Primitives.kt`: `kotlin.Long` is `@ClrTypeAlias("System.Int64")`, and
+the cross-width overloads are **bodyless** (for example `Long.compareTo(other: Int): Int` at line 1241, and
+the same for Int/Double/…). So every `Long.compareTo(Int)` / `Double.compareTo(Int)` /
+`Int.compareTo(Long)` depends on bir2cir binding it to a BCL member of the receiver's alias.
+`System.Int64` has only `CompareTo(Int64)` and `CompareTo(Object)`. A selection by name and receiver
+gives one of these:
+- `CompareTo(Object)` with a boxed Int32. The CLR throws `ArgumentException` here, so this is the less
+  likely case.
+- `CompareTo(Int64)` with the Int32 argument passed through a BirCast (`Convert` in
+  `ComparableRepresentationLowering.Helper` builds `BirCast(argumentType, other)`). If that cast lowers to
+  `unbox.any` on a boxed value, the result is exactly `InvalidCastException`.
+
+The cheapest fix is in the stdlib, not the compiler: give the cross-width overloads real Kotlin bodies
+that widen first. This keeps the compiler pure.
+
+```kotlin
+public actual operator fun compareTo(other: Int): Int = compareTo(other.toLong())     // in Long
+public actual operator fun compareTo(other: Long): Int = toLong().compareTo(other)    // in Int
+public actual operator fun compareTo(other: Int): Int = compareTo(other.toDouble())   // in Double
+```
+
+Check first that bir2cir prefers a declaration body over the alias binding for these members. Next
+step: build `tests/basic` with only the new fixture and dump the CIR for `gt` (`--dump-cir`) to see which
+`CompareTo` overload bir2cir binds.
