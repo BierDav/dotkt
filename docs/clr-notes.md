@@ -57,6 +57,24 @@ Same as the JVM: `Duration.toString` (`1.5s, 1m 30s, 0s, 3.25s`), `Instant.toStr
 `Infinity`. Only the divergence above shows up: `-0.0` prints `-0`, and `StringBuilder.append(1.0)` /
 `append(true)` give `1` / `True`.
 
+## Open: the corpus does not build with the SDK packed from this fork's `main`
+
+CI run 50060912578 (commit "fix the JsonPrimitive stub"): `clr / published` (SDK 0.9.37) builds and runs the corpus,
+`clr / local` (`make pack` of `main`, far ahead of 0.9.37: the unreleased #2390 declaration-selection rework,
+"an operand that carries no selection now fails compilation") fails in "Build the corpus". The log could not be
+read (GitHub REST/Actions API rate-limited for the shared account); the workflow now writes the first build errors
+as check annotations so they are readable through GraphQL. Likely candidates: the unreleased compiler rejecting
+`DotKtX.Coroutines` 0.9.16 metadata (built with 0.9.37), or a #2390 regression on Quay's code. Next step: read the
+annotations of the `clr / local` check on the newest head and reduce.
+
+## Related: DotKt 0.9.37 bugs found by the ktor port
+
+BierDav/ktor branch `clr/dotkt`, `clr/docs/clr-notes.md`, has six repros: false "missing return" after an inline
+call whose lambdas always return; `callsInPlace` contracts lost across assemblies; `suspendCancellableCoroutine` with
+a capturing lambda in an inline suspend fun; "unresolved CIR type generic parameter" for a closure in a reified
+inline suspend fun; Int+Long captured compare → `InvalidCastException`; constructor reference to a private nested
+class → `MethodAccessException`. None of them shows up in this corpus.
+
 ## Not covered yet
 
 Files needing ktor, kotlinx.io, kotlinx.serialization (real), koin, PowerSync/SQLDelight or Compose
