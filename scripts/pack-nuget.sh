@@ -132,7 +132,9 @@ mkdir -p "$TC/stdlib"
 cp "$STDLIB_REF_DLL" "$TC/stdlib/DotKt.Private.Stdlib.dll"
 
 info "assemble DotKt.Stdlib/lib"
-SL="$ROOT/packaging/DotKt.Stdlib/lib/net10.0"; rm -rf "$ROOT/packaging/DotKt.Stdlib/lib"; mkdir -p "$SL"
+# lib/$DOTKT_TFM: a stdlib built for net8.0 (DOTKT_TFM=net8.0) lands at lib/net8.0, which NuGet also selects
+# for net9.0/net10.0/net11.0 apps. The nuspec's $stdlibTfm$ token carries the same TFM.
+SL="$ROOT/packaging/DotKt.Stdlib/lib/$DOTKT_TFM"; rm -rf "$ROOT/packaging/DotKt.Stdlib/lib"; mkdir -p "$SL"
 cp "$STDLIB_RT_DLL" "$SL/DotKt.Stdlib.dll"
 
 # Stage the templates with the release SDK version substituted into the `dotnet new` project file (single-sourced
@@ -153,7 +155,7 @@ info "pack DotKt.Toolchain + DotKt.Sdk + DotKt.Sdk.Mpp + DotKt.Stdlib + DotKt.Te
 dotnet pack "$ROOT/packaging/DotKt.Toolchain/DotKt.Toolchain.pack.csproj" -o "$FEED" -v q --nologo -p:RepoCommit="$COMMIT"
 dotnet pack "$ROOT/packaging/DotKt.Sdk/DotKt.Sdk.pack.csproj" -o "$FEED" -v q --nologo -p:RepoCommit="$COMMIT"
 dotnet pack "$ROOT/packaging/DotKt.Sdk.Mpp/DotKt.Sdk.Mpp.pack.csproj" -o "$FEED" -v q --nologo -p:RepoCommit="$COMMIT"
-dotnet pack "$ROOT/packaging/DotKt.Stdlib/DotKt.Stdlib.pack.csproj" -o "$FEED" -v q --nologo -p:RepoCommit="$COMMIT"
+dotnet pack "$ROOT/packaging/DotKt.Stdlib/DotKt.Stdlib.pack.csproj" -o "$FEED" -v q --nologo -p:RepoCommit="$COMMIT" -p:DotKtStdlibTfm="$DOTKT_TFM"
 dotnet pack "$TPLSTAGE/DotKt.Templates/DotKt.Templates.csproj" -o "$FEED" -v q --nologo -p:RepoCommit="$COMMIT"
 
 info "feed:"; ls -1 "$FEED"
