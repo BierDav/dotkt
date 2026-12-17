@@ -50,6 +50,13 @@ compiled into the stdlib, so a per-app flag would not reach it; it would have to
 The CI compare step therefore diffs twice: a strict diff (informational) and a gating diff that folds only this
 documented divergence (`true`→`True`, `0.0`→`0`).
 
+## Other stdlib text paths probed (published SDK 0.9.37, local run)
+
+Same as the JVM: `Duration.toString` (`1.5s, 1m 30s, 0s, 3.25s`), `Instant.toString`/`parse`,
+`String.toDouble`/`toDoubleOrNull`, `Double.toLong` saturation, `roundToInt`, `Int.toString(radix)`, `NaN`,
+`Infinity`. Only the divergence above shows up: `-0.0` prints `-0`, and `StringBuilder.append(1.0)` /
+`append(true)` give `1` / `True`.
+
 ## Not covered yet
 
 Files needing ktor, kotlinx.io, kotlinx.serialization (real), koin, PowerSync/SQLDelight or Compose
