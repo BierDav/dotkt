@@ -57,10 +57,17 @@ All found by compiling kotc against 2.5.0; each is a small, local port.
 8. `ConeTypeParameterLookupTag.typeParameterSymbol` became an extension in `fir.resolve`; kotc only needed the
    name, so it uses `lookupTag.name`.
 
-Not touched yet (comments still say "2.4.21"): the forked glue in `ClrNativeSessions.kt`,
-`ClrKlibStringTables.kt`, `ClrAppFrontendPipelinePhase.kt`, `ClrArrayDiagnostics.kt`,
-`ClrMetadataKlibPipeline.kt`. They compile, but each should be re-diffed against its 2.5.0 upstream original
-(playbook step 1) before the bump is called done.
+### Re-diff of the forked upstream glue (2.4.21 → 2.5.0 originals)
+
+| kotc file | Upstream original | 2.5.0 delta | Effect on kotc |
+|---|---|---|---|
+| `ClrMetadataKlibPipeline.kt` | `fir/pipeline/Fir2KlibMetadataSerializer.kt` | none | the const-value serializer (playbook step 4) is unchanged |
+| `ClrArrayDiagnostics.kt` | `DiagnosticComponentsFactory.kt` | none | — |
+| `ClrAppFrontendPipelinePhase.kt` | `MetadataFrontendPipelinePhase.kt`, `FirSessionConstructionUtils.kt` | classpath API, `NoJavaInterop`, light-tree flag → `parserMode` (kotc is PSI-only), `createLibrarySession` returns `Unit`, single sessions set `isCommon = metadataCompilationMode` explicitly | ported; the explicit `isCommon` equals the old `platform.isCommon()` default for kotc's common platform, so no behavior change |
+| `ClrNativeSessions.kt` | `FirSessionConstructionUtils.kt` (native/klib) | HMPP provider supplier binds lib/friend paths | ported (extra args ignored) |
+| `ClrKlibStringTables.kt` | `MetadataLibraryBasedSymbolProvider.kt` | fragment cache moved to `SoftReference<CachedPackageFragment>` | caching only; no semantic change to adopt |
+
+The "2.4.21" provenance comments in these files are left for the doc/pin sweep after green.
 
 ## Stdlib refresh (step 7)
 
