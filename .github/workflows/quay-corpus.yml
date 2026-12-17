@@ -1,0 +1,139 @@
+# Quay corpus: builds tests/quay-corpus (Quay's own stdlib/coroutines-only common Kotlin) with
+#   - the published DotKt SDK (what Quay would get today),
+#   - the SDK packed from this branch (to verify compiler fixes),
+#   - kotlinc on the JVM (the reference transcript),
+# and diffs the CLR transcripts against the JVM one.
+name: quay-corpus
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [ clr/quay-fixes ]
+  workflow_dispatch:
+
+env:
+  KOTLIN_VERSION: '2.4.21'
+  COROUTINES_VERSION: '1.11.0'
+  DOTKT_BUILD_CONFIGURATION: Release
+
+jobs:
+  jvm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Compile and run on the JVM
+        run: |
+          set -euo pipefail
+          cd tests/quay-corpus
+          curl -sSfL -o /tmp/kotlinc.zip "https://github.com/JetBrains/kotlin/releases/download/v$KOTLIN_VERSION/kotlin-compiler-$KOTLIN_VERSION.zip"
+          unzip -q /tmp/kotlinc.zip -d /tmp
+          curl -sSfL -o /tmp/coroutines.jar "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/$COROUTINES_VERSION/kotlinx-coroutines-core-jvm-$COROUTINES_VERSION.jar"
+          common=$(find common -name '*.kt' | sort | paste -sd, -)
+          /tmp/kotlinc/bin/kotlinc -Xmulti-platform -Xexpect-actual-classes "-Xcommon-sources=$common" \
+            -cp /tmp/coroutines.jar -d /tmp/corpus.jar $(find common clr stubs -name '*.kt' | sort)
+          java -cp /tmp/corpus.jar:/tmp/coroutines.jar:/tmp/kotlinc/lib/kotlin-stdlib.jar quaycorpus.MainKt | tee /tmp/jvm.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: transcript-jvm
+          path: /tmp/jvm.txt
+
+  clr:
+    name: clr / ${{ matrix.sdk }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [ published, local ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-java@v4
+        if: matrix.sdk == 'local'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Cache Gradle
+        if: matrix.sdk == 'local'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+      - name: Pack the SDK from this branch
+        if: matrix.sdk == 'local'
+        run: make pack
+      - name: Write nuget.config
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.sdk }}" = local ]; then
+            dotkt_src='<add key="dotkt-local" value="../../build/nuget-feed" />'
+            dotkt_map='<packageSource key="dotkt-local"><package pattern="DotKt.*" /></packageSource>'
+          else
+            dotkt_src=''
+            dotkt_map='<packageSource key="dotkt"><package pattern="DotKt.*" /></packageSource>'
+          fi
+          cat > tests/quay-corpus/nuget.config <<EOF
+          <configuration>
+            <config><add key="globalPackagesFolder" value="../../build/quay-corpus-packages" /></config>
+            <fallbackPackageFolders><clear /></fallbackPackageFolders>
+            <packageSources>
+              <clear />
+              $dotkt_src
+              <add key="dotkt" value="https://dotkt.utatane.dev/nuget/index.json" />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <packageSourceMapping>
+              <clear />
+              $dotkt_map
+              <packageSource key="dotkt"><package pattern="DotKtX.*" /></packageSource>
+              <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+            </packageSourceMapping>
+          </configuration>
+          EOF
+          cat tests/quay-corpus/nuget.config
+      - name: Build the corpus
+        working-directory: tests/quay-corpus
+        run: dotnet build -c Debug -v m 2>&1 | tee /tmp/build-${{ matrix.sdk }}.log
+        shell: bash -eo pipefail {0}
+      - name: Run the corpus
+        working-directory: tests/quay-corpus
+        run: dotnet run --no-build -c Debug 2>&1 | tee /tmp/clr-${{ matrix.sdk }}.txt
+        shell: bash -eo pipefail {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: transcript-clr-${{ matrix.sdk }}
+          path: |
+            /tmp/clr-${{ matrix.sdk }}.txt
+            /tmp/build-${{ matrix.sdk }}.log
+          if-no-files-found: warn
+
+  compare:
+    needs: [ jvm, clr ]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: transcript-*
+          merge-multiple: true
+      - name: Diff CLR transcripts against the JVM
+        run: |
+          status=0
+          for sdk in published local; do
+            echo "::group::$sdk vs jvm"
+            if [ -f clr-$sdk.txt ]; then diff -u jvm.txt clr-$sdk.txt || status=1; else echo "no transcript for $sdk"; status=1; fi
+            echo "::endgroup::"
+          done
+          exit $status
