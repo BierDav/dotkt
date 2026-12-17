@@ -223,7 +223,7 @@ object ClrCompanionExtensions {
 					assembly = member("declaringAssembly"), kotlinAssembly = member("kotlinAssembly"))
 			}
 		}
-		is ConeTypeParameterType -> TypeNode.Fqn(type.lookupTag.typeParameterSymbol.name.asString())
+		is ConeTypeParameterType -> TypeNode.Fqn(type.lookupTag.name.asString())
 		else -> TypeNode.Fqn(type.toString())
 	}
 }
