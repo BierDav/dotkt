@@ -90,10 +90,7 @@ import org.jetbrains.kotlin.ir.util.defaultType
 import org.jetbrains.kotlin.ir.types.makeNotNull
 import org.jetbrains.kotlin.ir.util.fqNameWhenAvailable
 import org.jetbrains.kotlin.ir.IrFileEntry
-import org.jetbrains.kotlin.ir.interpreter.IrInterpreter
-import org.jetbrains.kotlin.ir.interpreter.checker.EvaluationMode
-import org.jetbrains.kotlin.ir.interpreter.checker.IrInterpreterCheckerData
-import org.jetbrains.kotlin.ir.interpreter.checker.IrInterpreterCommonChecker
+import org.jetbrains.kotlin.backend.common.ir.evaluation.evaluate as evaluateIrConstant
 import org.jetbrains.kotlin.cli.common.messages.MessageCollector
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageSeverity
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageLocation
@@ -753,8 +750,8 @@ private fun IrDeclaration.containingFile(): IrFile? {
 }
 
 /**
- * Evaluate exactly the constant-expression language accepted by Kotlin's frontend. The upstream IR interpreter's
- * intrinsic-constant mode admits literals, const-property reads, and Kotlin's compile-time operators/conversions;
+ * Evaluate exactly the constant-expression language accepted by Kotlin's frontend. Upstream's IR constant evaluator
+ * (Kotlin 2.5.0's replacement for the IR interpreter's intrinsic-constant mode) admits literals, const-property reads, and Kotlin's compile-time operators/conversions;
  * arbitrary source functions remain outside that mode. Keeping this in kotc preserves the source-level distinction
  * between a constant enum argument and an ordinary expression instead of asking bir2cir to reconstruct it.
  */
@@ -762,12 +759,12 @@ private fun BirEmitter.clrEnumConstant(expression: org.jetbrains.kotlin.ir.expre
 	if (expression is IrConst) return expression
 	val builtIns = irBuiltIns ?: return null
 	val file = owner.containingFile() ?: return null
-	val mode = EvaluationMode.OnlyBuiltins
-	val admissible = runCatching {
-		expression.accept(IrInterpreterCommonChecker(), IrInterpreterCheckerData(file, mode, builtIns))
-	}.getOrDefault(false)
-	if (!admissible) return null
-	return runCatching { IrInterpreter(builtIns).interpret(expression, file) as? IrConst }.getOrNull()
+	// Kotlin 2.5.0 removed the IR interpreter; its successor folds exactly FirExpressionEvaluator's constant
+	// language (literals, const-property reads, compile-time builtin operators). A partially folded IrComposite
+	// still has side effects, so only a complete IrConst counts as a constant enum argument.
+	return runCatching {
+		evaluateIrConstant(expression, file, builtIns, inlineConstTracker = null, isFloatingPointOptimizationEnabled = true) as? IrConst
+	}.getOrNull()
 }
 
 /** A Kotlin `enum class` -> a real .NET enum (ilemit DefineEnum + literals). */
