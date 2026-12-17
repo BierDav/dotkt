@@ -1,0 +1,18 @@
+<!-- Quay corpus: Quay's own common Kotlin sources (stdlib + kotlinx.coroutines only), copied unchanged from
+     BierDav/quay client/ (see SOURCES.md) into common/, compiled as the common fragment of an MPP app.
+     clr/ holds the CLR actuals and the driver; stubs/ holds tiny stand-ins for the kotlinx.serialization
+     annotations and JsonElement that the models reference. The driver prints a deterministic transcript;
+     CI diffs it against the same sources run on the JVM (.github/workflows/quay-corpus.yml). -->
+<Project Sdk="DotKt.Sdk.Mpp">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="DotKtX.Coroutines" Version="$(DotKtXCoroutinesVersion)" />
+  </ItemGroup>
+  <PropertyGroup>
+    <DotKtXCoroutinesVersion Condition="'$(DotKtXCoroutinesVersion)' == ''">0.9.16</DotKtXCoroutinesVersion>
+  </PropertyGroup>
+</Project>
