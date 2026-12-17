@@ -687,8 +687,10 @@ public actual fun <T> Array<T>.copyOf(newSize: Int): Array<T?> {
 @kotlin.clr.ClrIntrinsic("GetType")                                     // object.GetType() -> the receiver's runtime array Type (e.g. int[])
 private fun Any.nativeGetType(): Any = TODO("clr binding should be implemented")
 
-@kotlin.clr.ClrIntrinsic("System.Array.CreateInstanceFromArrayType")    // (Type arrayType, int length) -> Array; receiver(arrayType) -> arg0 (net10.0)
-private fun Any.nativeCreateArrayLike(length: Int): Any = TODO("clr binding should be implemented")
+// Array.CreateInstanceFromArrayType is .NET 9+; Array.CreateInstance(elementType, n) builds the same SZ array
+// type on every runtime down to .NET 6/8 (Tizen TVs), so the stdlib keeps one code path.
+private fun Any.nativeCreateArrayLike(length: Int): Any =
+    System.Array.CreateInstance((this as System.Type).GetElementType()!!, length) as Any
 
 @kotlin.clr.ClrIntrinsic("System.Array.Copy")                           // Copy(src, srcIndex, dst, dstIndex, length); receiver(src) -> arg0
 private fun <T> Array<out T>.nativeArrayCopy(sourceIndex: Int, dest: Array<T>, destIndex: Int, length: Int): Unit = TODO("clr binding should be implemented")
