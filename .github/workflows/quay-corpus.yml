@@ -13,6 +13,10 @@ on:
     branches: [ clr/quay-fixes ]
   workflow_dispatch:
 
+concurrency:
+  group: quay-corpus-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   KOTLIN_VERSION: '2.4.21'
   COROUTINES_VERSION: '1.11.0'
@@ -104,8 +108,15 @@ jobs:
           cat tests/quay-corpus/nuget.config
       - name: Build the corpus
         working-directory: tests/quay-corpus
-        run: dotnet build -c Debug -v m 2>&1 | tee /tmp/build-${{ matrix.sdk }}.log
-        shell: bash -eo pipefail {0}
+        run: |
+          set -o pipefail
+          if ! dotnet build -c Debug -v m 2>&1 | tee /tmp/build-${{ matrix.sdk }}.log; then
+            # Surface the first errors as annotations, so they are readable without the logs API.
+            grep -E ': error |error [A-Z]+[0-9]+|Exception' /tmp/build-${{ matrix.sdk }}.log | sort -u | head -15 \
+              | sed 's/%/%25/g' | cut -c1-900 | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
+        shell: bash
       - name: Build and run the minimal repros
         run: |
           cp tests/quay-corpus/nuget.config tests/quay-repros/formatting/nuget.config
@@ -113,8 +124,13 @@ jobs:
           cd tests/quay-repros/formatting && dotnet run -c Debug
       - name: Run the corpus
         working-directory: tests/quay-corpus
-        run: dotnet run --no-build -c Debug 2>&1 | tee /tmp/clr-${{ matrix.sdk }}.txt
-        shell: bash -eo pipefail {0}
+        run: |
+          set -o pipefail
+          if ! dotnet run --no-build -c Debug 2>&1 | tee /tmp/clr-${{ matrix.sdk }}.txt; then
+            tail -15 /tmp/clr-${{ matrix.sdk }}.txt | cut -c1-900 | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
+        shell: bash
       - uses: actions/upload-artifact@v4
         if: always()
         with:
