@@ -51,3 +51,12 @@ default-interface bridge for the grandparent slot in that interface (`AnimationS
 ## Next steps
 1. Build the repro with kotc + ilemit, `monodis`/`ildasm` SpringSpec`1, confirm which MethodImpl is missing.
 2. Add the transitive-edge check above; run only the generics/bridge test category.
+
+## Open question for step 2 (checked last, not resolved)
+kotc's `toolchain/kotc/src/main/kotlin/kotc/backend/BirEmitterDeclarations.kt:340-362` walks `overriddenSymbols`
+transitively (`consider(it.owner)`) for some edges, so the `Overrides` list *may* already carry the grandparent
+`AnimationSpec.vectorize`. If it does, the hypothesis above is wrong at step 2 and the miss is instead in
+`SelectsLocalApplication` (`SupertypeGraph.cs:123`): for the grandparent edge `SourceOverrideApplication` is
+`AnimationSpec<T>` as seen *from FiniteAnimationSpec*, and the projection check (`RepresentsSelectedApplication`)
+may not map it to SpringSpec's `AnimationSpec<T>` application. Dump the BIR of the repro (`Overrides` of
+`SpringSpec.vectorize`) to choose between the two.
