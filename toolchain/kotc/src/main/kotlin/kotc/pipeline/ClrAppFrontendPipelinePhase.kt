@@ -15,7 +15,8 @@ import org.jetbrains.kotlin.cli.common.messages.SyntaxErrorReporter
 import org.jetbrains.kotlin.cli.common.SessionConstructionUtils
 import org.jetbrains.kotlin.cli.jvm.compiler.EnvironmentConfigFiles
 import org.jetbrains.kotlin.cli.jvm.compiler.KotlinCoreEnvironment
-import org.jetbrains.kotlin.cli.jvm.compiler.prepareIncrementalCompilationContextAndLibrariesScope
+import org.jetbrains.kotlin.cli.jvm.compiler.prepareIncrementalCompilationContextAndLibrariesClasspath
+import org.jetbrains.kotlin.fir.session.NoJavaInterop
 import org.jetbrains.kotlin.cli.jvm.compiler.toVfsBasedProjectEnvironment
 import org.jetbrains.kotlin.cli.jvm.config.JvmClasspathRoot
 import org.jetbrains.kotlin.cli.jvm.config.K2MetadataConfigurationKeys
@@ -100,8 +101,8 @@ object ClrAppFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact
 			EnvironmentConfigFiles.METADATA_CONFIG_FILES,
 		)
 		val projectEnvironment = environment.toVfsBasedProjectEnvironment()
-		val (librariesScope, incrementalCompilationContext) = prepareIncrementalCompilationContextAndLibrariesScope(
-			configuration, projectEnvironment, incrementalExcludesScope = null,
+		val (librariesScope, incrementalCompilationContext) = prepareIncrementalCompilationContextAndLibrariesClasspath(
+			configuration, projectEnvironment,
 		)
 		val extensionRegistrars = configuration.getCompilerExtensions(FirExtensionRegistrar) + ClrStaticStatusRegistrar + ClrAttributeArguments.Registrar
 		val ktFiles = environment.getSourceFiles()
@@ -141,6 +142,9 @@ object ClrAppFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact
 					configuration,
 					projectEnvironment,
 					librariesScope,
+					// Like upstream's metadata compilation (2.5.0): no Java facade is built, the context only
+					// registers the JVM session components.
+					NoJavaInterop,
 					registerJvmDeserializationExtension = false,
 				)
 			},
@@ -194,7 +198,7 @@ object ClrAppFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact
 						init = sessionConfigurator,
 					)
 				},
-				additionalProvidersForMetadataLibrarySessionsInHmppMode = { session, modules, scopes, libraries ->
+				additionalProvidersForMetadataLibrarySessionsInHmppMode = { session, modules, scopes, libraries, _, _ ->
 					installClrPlatformDefaults(session)
 					fragmentTables.record(session, modules, scopes, libraries)
 					emptyList()

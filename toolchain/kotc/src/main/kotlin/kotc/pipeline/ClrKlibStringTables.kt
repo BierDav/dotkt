@@ -183,7 +183,7 @@ private class ClrKlibSymbolProvider(
     }
     private val librariesByPackage = buildMap<String, MutableList<KotlinLibrary>> {
         for ((library, header) in headers)
-            for (name in header.packageFragmentNameList) getOrPut(name) { mutableListOf() }.add(library)
+            for (name in header?.packageFragmentNameList.orEmpty()) getOrPut(name) { mutableListOf() }.add(library)
     }
     private val packages = packagesWithAncestors(librariesByPackage.keys)
     private inner class Part(
