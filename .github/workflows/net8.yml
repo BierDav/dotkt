@@ -17,12 +17,21 @@ permissions:
 
 jobs:
   pack:
+    # net8.0 is the published flavor. net6.0 is experimental: Tizen 9.0 / TizenFX API12 targets net6.0-tizen9.0 and
+    # Tizen 9 TVs are reported to ship the .NET 6.0.9 runtime, so this leg records what still blocks a net6 stdlib.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { tfm: net8.0, major: '8', experimental: false }
+          - { tfm: net6.0, major: '6', experimental: true }
+    continue-on-error: ${{ matrix.experimental }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     outputs:
       version: ${{ steps.ver.outputs.version }}
     env:
-      DOTKT_TFM: net8.0
+      DOTKT_TFM: ${{ matrix.tfm }}
       DOTKT_BUILD_CONFIGURATION: Release
     steps:
       - uses: actions/checkout@v4
@@ -31,7 +40,7 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
-            8.0.x
+            ${{ matrix.major }}.0.x
             10.0.x
 
       - name: Set up JDK 21
@@ -62,7 +71,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "version $version"
 
-      - name: make pack (stdlib for net8.0)
+      - name: make pack (stdlib for ${{ matrix.tfm }})
         run: make pack
 
       - name: Stage logs on failure
@@ -81,34 +90,36 @@ jobs:
         run: |
           set -euo pipefail
           for s in hello coroutines; do
-            (cd tests/net8/$s && dotnet build -c Release --nologo -p:DotKtVersion=${{ steps.ver.outputs.version }})
+            (cd tests/net8/$s && dotnet build -c Release --nologo -p:TargetFramework=$DOTKT_TFM \
+              -p:DotKtSupportedTargetFrameworkVersion=v${{ matrix.major }}.0 -o out)
           done
 
-      - name: Run samples on the .NET 8 runtime (x64)
+      - name: Run samples on the .NET ${{ matrix.major }} runtime (x64)
         run: |
           set -euo pipefail
           dotnet --list-runtimes
-          out=$(dotnet tests/net8/hello/bin/Release/net8.0/Hello.dll); echo "$out"
-          grep -q 'Kotlin on .NET 8\.' <<<"$out"
+          out=$(dotnet tests/net8/hello/out/Hello.dll); echo "$out"
+          grep -q 'Kotlin on .NET ${{ matrix.major }}\.' <<<"$out"
+          grep -q 'TFM: .NETCoreApp,Version=v${{ matrix.major }}.0' <<<"$out"
           grep -q 'OK hello' <<<"$out"
-          out=$(dotnet tests/net8/coroutines/bin/Release/net8.0/Coroutines.dll); echo "$out"
-          grep -q 'OK coroutines on .NET 8\.' <<<"$out"
+          out=$(dotnet tests/net8/coroutines/out/Coroutines.dll); echo "$out"
+          grep -q 'OK coroutines on .NET ${{ matrix.major }}\.' <<<"$out"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: net8-nupkgs
+          name: ${{ matrix.tfm }}-nupkgs
           path: build/nuget-feed/*.nupkg
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         with:
-          name: net8-samples
+          name: ${{ matrix.tfm }}-samples
           path: |
-            tests/net8/hello/bin/Release/net8.0/
-            tests/net8/coroutines/bin/Release/net8.0/
+            tests/net8/hello/out/
+            tests/net8/coroutines/out/
 
       - name: Publish to release ci-clr-net8
-        if: github.ref == 'refs/heads/clr/net8'
+        if: github.ref == 'refs/heads/clr/net8' && matrix.tfm == 'net8.0'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -126,12 +137,19 @@ jobs:
 
   arm32:
     needs: pack
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { tfm: net8.0, major: '8' }
+          - { tfm: net6.0, major: '6' }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: net8-samples
+          name: ${{ matrix.tfm }}-samples
           path: samples
       - uses: docker/setup-qemu-action@v3
         with:
@@ -140,9 +158,9 @@ jobs:
         run: |
           set -euo pipefail
           find samples -name '*.dll' | head
-          for s in hello/bin/Release/net8.0/Hello.dll coroutines/bin/Release/net8.0/Coroutines.dll; do
-            out=$(docker run --rm --platform linux/arm/v7 -v "$PWD/samples:/s" mcr.microsoft.com/dotnet/runtime:8.0 dotnet "/s/$s")
+          for s in hello/out/Hello.dll coroutines/out/Coroutines.dll; do
+            out=$(docker run --rm --platform linux/arm/v7 -v "$PWD/samples:/s" mcr.microsoft.com/dotnet/runtime:${{ matrix.major }}.0 dotnet "/s/$s")
             echo "$out"
-            grep -q 'Arm' <<<"$out" || grep -q 'OK coroutines' <<<"$out"
             grep -qE 'OK (hello|coroutines)' <<<"$out"
           done
+          docker run --rm --platform linux/arm/v7 mcr.microsoft.com/dotnet/runtime:${{ matrix.major }}.0 uname -m

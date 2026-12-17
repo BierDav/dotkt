@@ -34,8 +34,10 @@ public actual inline fun <reified T> Collection<T>.toTypedArray(): Array<T> {
 @kotlin.clr.ClrIntrinsic("GetType")                                     // object.GetType() -> the receiver's runtime array Type
 private fun Any.arrClrGetType(): Any = TODO("clr binding should be implemented")
 
-@kotlin.clr.ClrIntrinsic("System.Array.CreateInstanceFromArrayType")    // (Type arrayType, int length) -> Array; receiver(arrayType) -> arg0
-private fun Any.arrClrCreateArrayLike(length: Int): Any = TODO("clr binding should be implemented")
+// Array.CreateInstanceFromArrayType is .NET 9+; Array.CreateInstance(elementType, n) builds the same SZ array
+// type on every runtime down to .NET 6/8 (Tizen TVs), so the stdlib keeps one code path.
+private fun Any.arrClrCreateArrayLike(length: Int): Any =
+    System.Array.CreateInstance((this as System.Type).GetElementType()!!, length) as Any
 
 internal actual fun <T> arrayOfNulls(reference: Array<T>, size: Int): Array<T> {
     val result = (reference as Any).arrClrGetType().arrClrCreateArrayLike(size) as Array<T>

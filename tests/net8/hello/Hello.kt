@@ -6,7 +6,7 @@ fun main() {
     println("Hello from Kotlin on .NET ${System.Environment.Version}")
     println("TFM: ${System.AppContext.TargetFrameworkName}")
     println("arch: ${System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}")
-    check(System.AppContext.TargetFrameworkName == ".NETCoreApp,Version=v8.0")
+    check(System.AppContext.TargetFrameworkName!!.startsWith(".NETCoreApp,Version=v"))
     val points = (1..5).map { Point(it, it * it) }
     val sum = points.filter { it.y % 2 == 1 }.sumOf { it.x + it.y }
     println("points=$points sum=$sum")
