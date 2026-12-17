@@ -37,7 +37,7 @@ jobs:
           curl -sSfL -o /tmp/coroutines.jar "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/$COROUTINES_VERSION/kotlinx-coroutines-core-jvm-$COROUTINES_VERSION.jar"
           common=$(find common -name '*.kt' | sort | paste -sd, -)
           /tmp/kotlinc/bin/kotlinc -Xmulti-platform -Xexpect-actual-classes "-Xcommon-sources=$common" \
-            -cp /tmp/coroutines.jar -d /tmp/corpus.jar $(find common clr stubs -name '*.kt' | sort)
+            -cp /tmp/coroutines.jar -d /tmp/corpus.jar $(find common clr -name '*.kt' | sort)
           java -cp /tmp/corpus.jar:/tmp/coroutines.jar:/tmp/kotlinc/lib/kotlin-stdlib.jar quaycorpus.MainKt | tee /tmp/jvm.txt
       - uses: actions/upload-artifact@v4
         with:
@@ -81,7 +81,7 @@ jobs:
             dotkt_map='<packageSource key="dotkt-local"><package pattern="DotKt.*" /></packageSource>'
           else
             dotkt_src=''
-            dotkt_map='<packageSource key="dotkt"><package pattern="DotKt.*" /></packageSource>'
+            dotkt_map=''
           fi
           cat > tests/quay-corpus/nuget.config <<EOF
           <configuration>
@@ -96,7 +96,7 @@ jobs:
             <packageSourceMapping>
               <clear />
               $dotkt_map
-              <packageSource key="dotkt"><package pattern="DotKtX.*" /></packageSource>
+              <packageSource key="dotkt"><package pattern="DotKtX.*" />$( [ "${{ matrix.sdk }}" = local ] || echo '<package pattern="DotKt.*" />' )</packageSource>
               <packageSource key="nuget.org"><package pattern="*" /></packageSource>
             </packageSourceMapping>
           </configuration>

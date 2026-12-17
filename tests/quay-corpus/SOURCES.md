@@ -10,5 +10,5 @@
 | quay/ui/i18n/AppLanguage.kt | core/ui/src/commonMain/kotlin/... |
 | quay/ui/shared/pairing/QrCode.kt, quay/ui/shared/tv/ExternalLinks.kt, quay/ui/shared/IoDispatcher.kt | ui/shared/src/commonMain/kotlin/... |
 
-`stubs/` stands in for the kotlinx.serialization annotations and `JsonPrimitive` until the real port lands.
+`common/stubs/` stands in for the kotlinx.serialization annotations and `JsonPrimitive` until the real port lands.
 `clr/` holds the `actual`s and the driver (`Main.kt`), whose transcript CI diffs against the JVM.

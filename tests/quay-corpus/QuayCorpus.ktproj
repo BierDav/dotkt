@@ -1,6 +1,6 @@
 <!-- Quay corpus: Quay's own common Kotlin sources (stdlib + kotlinx.coroutines only), copied unchanged from
      BierDav/quay client/ (see SOURCES.md) into common/, compiled as the common fragment of an MPP app.
-     clr/ holds the CLR actuals and the driver; stubs/ holds tiny stand-ins for the kotlinx.serialization
+     clr/ holds the CLR actuals and the driver; common/stubs/ holds tiny stand-ins for the kotlinx.serialization
      annotations and JsonElement that the models reference. The driver prints a deterministic transcript;
      CI diffs it against the same sources run on the JVM (.github/workflows/quay-corpus.yml). -->
 <Project Sdk="DotKt.Sdk.Mpp">
