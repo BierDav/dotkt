@@ -6,7 +6,9 @@
     <NuspecFile>DotKt.Stdlib.nuspec</NuspecFile>
     <!-- Version + Kotlin version are single-sourced in packaging/DotKt.Versions.props (imported above);
          the nuspec's $version$ / $kotlinVersion$ tokens are substituted from here. -->
-    <NuspecProperties>version=$(Version);kotlinVersion=$(DotKtKotlinVersion);repoCommit=$(RepoCommit)</NuspecProperties>
+    <!-- The TFM the stdlib dll was built for (scripts/pack-nuget.sh passes DOTKT_TFM; net10.0 by default). -->
+    <DotKtStdlibTfm Condition="'$(DotKtStdlibTfm)' == ''">net10.0</DotKtStdlibTfm>
+    <NuspecProperties>version=$(Version);kotlinVersion=$(DotKtKotlinVersion);repoCommit=$(RepoCommit);stdlibTfm=$(DotKtStdlibTfm)</NuspecProperties>
     <NoWarn>NU5128;NU5100</NoWarn>
   </PropertyGroup>
 </Project>
