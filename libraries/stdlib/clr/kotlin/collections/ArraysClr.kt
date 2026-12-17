@@ -34,8 +34,8 @@ public actual inline fun <reified T> Collection<T>.toTypedArray(): Array<T> {
 @kotlin.clr.ClrIntrinsic("GetType")                                     // object.GetType() -> the receiver's runtime array Type
 private fun Any.arrClrGetType(): Any = TODO("clr binding should be implemented")
 
-@kotlin.clr.ClrIntrinsic("System.Array.CreateInstanceFromArrayType")    // (Type arrayType, int length) -> Array; receiver(arrayType) -> arg0
-private fun Any.arrClrCreateArrayLike(length: Int): Any = TODO("clr binding should be implemented")
+// Version-gated (clr-net9 / clr-pre-net9): Array.CreateInstanceFromArrayType exists only on .NET 9+.
+private fun Any.arrClrCreateArrayLike(length: Int): Any = dotktCreateArrayLike(length)
 
 internal actual fun <T> arrayOfNulls(reference: Array<T>, size: Int): Array<T> {
     val result = (reference as Any).arrClrGetType().arrClrCreateArrayLike(size) as Array<T>

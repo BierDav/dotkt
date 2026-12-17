@@ -24,9 +24,12 @@ FE_KLIB="$ROOT/build/clr-stdlib-frontend-klib/kotlin-stdlib-clr-frontend.klib"
 STDLIB_REF_DLL="$ROOT/build/clr-stdlib/dll/DotKt.Private.Stdlib.dll"
 STDLIB_RT_DLL="$ROOT/build/clr-stdlib-rt/dll/DotKt.Stdlib.dll"
 DOTKT_TFM="${DOTKT_TFM:-net10.0}"
-DOTKT_TARGET_FRAMEWORK_MONIKER="${DOTKT_TARGET_FRAMEWORK_MONIKER:-.NETCoreApp,Version=v10.0}"
+# The stdlib's target framework. net8.0 is the floor (Samsung Tizen 9 TVs run TizenFX 12 on .NET 8); the moniker,
+# runtime version and the version-gated source sets below all derive from it unless set explicitly.
+DOTKT_TFM_MAJOR="${DOTKT_TFM#net}"; DOTKT_TFM_MAJOR="${DOTKT_TFM_MAJOR%%.*}"
+DOTKT_TARGET_FRAMEWORK_MONIKER="${DOTKT_TARGET_FRAMEWORK_MONIKER:-.NETCoreApp,Version=v${DOTKT_TFM_MAJOR}.0}"
 DOTKT_RUNTIME_FRAMEWORK_NAME="${DOTKT_RUNTIME_FRAMEWORK_NAME:-Microsoft.NETCore.App}"
-DOTKT_RUNTIME_FRAMEWORK_VERSION="${DOTKT_RUNTIME_FRAMEWORK_VERSION:-10.0.0}"
+DOTKT_RUNTIME_FRAMEWORK_VERSION="${DOTKT_RUNTIME_FRAMEWORK_VERSION:-${DOTKT_TFM_MAJOR}.0.0}"
 
 # The direct-run scripts do not receive MSBuild's @(ReferencePath), so construct the equivalent framework compile
 # set from the installed Microsoft.NETCore.App.Ref targeting pack.  This is an authoritative pack enumeration, not
@@ -213,6 +216,17 @@ collect_stdlib_sources() {
 	mapfile -t STDLIB_SRC      < <(find "$ROOT/libraries/stdlib/src" -name '*.kt')
 	mapfile -t STDLIB_UNSIGNED < <(find "$ROOT/libraries/stdlib/unsigned/src" -name '*.kt')
 	mapfile -t STDLIB_CLR      < <(find "$ROOT/libraries/stdlib/clr" -name '*.kt' ! -path "$ROOT/libraries/stdlib/clr/common/*")
+	# Version-gated CLR actuals: libraries/stdlib/clr-net<N> binds BCL APIs first shipped in .NET N (built when the
+	# target is net<N> or later); libraries/stdlib/clr-pre-net<N> holds its fallback (built below net<N>).
+	local gated n
+	for gated in "$ROOT"/libraries/stdlib/clr-net* "$ROOT"/libraries/stdlib/clr-pre-net*; do
+		[[ -d "$gated" ]] || continue
+		case "${gated##*/}" in
+			clr-pre-net*) n="${gated##*/clr-pre-net}"; (( DOTKT_TFM_MAJOR < n )) || continue ;;
+			*)            n="${gated##*/clr-net}";     (( DOTKT_TFM_MAJOR >= n )) || continue ;;
+		esac
+		mapfile -t -O "${#STDLIB_CLR[@]}" STDLIB_CLR < <(find "$gated" -name '*.kt')
+	done
 	local all=("${STDLIB_COMMON[@]}" "${STDLIB_SRC[@]}" "${STDLIB_UNSIGNED[@]}")
 	STDLIB_COMMON_CSV="$(IFS=,; echo "${all[*]}")"
 }
