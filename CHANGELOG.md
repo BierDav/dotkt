@@ -5,6 +5,8 @@ Kotlin compiler version as SemVer build metadata (e.g. `0.9.1+kotlin-2.2.0`).
 
 ## Unreleased
 
+- Read `.name` directly off a function reference (`Type::f.name`, `::f.name`, `obj::f.name`) as the referenced declaration's Kotlin name. It previously failed to compile because a function reference is a CLR delegate with no `KCallable` members. A bound receiver is still evaluated once.
+
 - Bind suspend callable references to the selected parent with the receiver's actual type arguments, including inherited generic members across DLLs (#2390).
 
 - Fill each omitted argument from its selected inherited declaration, preserving generic owner constructions and evaluation order across Kotlin and CLR boundaries (#2390).

@@ -77,6 +77,7 @@ import org.jetbrains.kotlin.ir.util.classId
 import org.jetbrains.kotlin.ir.types.classOrNull
 import org.jetbrains.kotlin.ir.util.fqNameWhenAvailable
 import org.jetbrains.kotlin.ir.util.resolveFakeOverride
+import org.jetbrains.kotlin.ir.util.isSubclassOf
 import org.jetbrains.kotlin.ir.declarations.IrTypeParameter
 import org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol
 import org.jetbrains.kotlin.ir.symbols.UnsafeDuringIrConstructionAPI
@@ -755,6 +756,29 @@ internal fun BirEmitter.dispatchReceiver(call: org.jetbrains.kotlin.ir.expressio
 	return if (idx in 0 until call.arguments.size) call.arguments[idx] else null
 }
 
+/**
+ * `ref.name` read directly off a function-reference expression (`::f.name`, `T::f.name`, `x::f.name`). Kotlin declares
+ * `KCallable.name` `@IntrinsicConstEvaluation`: for a reference expression it is the referenced declaration's name, a
+ * compile-time fact that every upstream backend folds (`ConstEvaluationLowering`). A function reference becomes a CLR
+ * function-carrier delegate, which has no Kotlin name to read at run time, so the name is stated here, where the Kotlin
+ * declaration is known. Bound receivers are still evaluated, in order, for their effects. Property references keep
+ * their runtime `KProperty` object, whose `name` is already the declared name.
+ */
+private fun BirEmitter.callableReferenceName(call: IrCall): BirExpression? {
+	val reference = dispatchReceiver(call) as? IrFunctionReference ?: return null
+	val getter = call.symbol.owner
+	val property = getter.correspondingPropertySymbol?.owner ?: return null
+	val kCallable = irBuiltIns?.kCallableClass?.owner ?: return null
+	val owner = property.parent as? IrClass ?: return null
+	if (property.name.asString() != "name" || getter !== property.getter || !owner.isSubclassOf(kCallable)) return null
+	val target = (reference.reflectionTarget ?: reference.symbol).owner
+	val text = TypeNode.Fqn("kotlin.String")
+	val name = BirConstant(type = text, value = BirLiteral.TextLiteral(target.name.asString()))
+	val effects = reference.arguments.filterNotNull().filter { it !is IrGetValue }
+		.map { BirExpressionStatement(expr(it)) }
+	return if (effects.isEmpty()) name else sourceValueBlock(effects, name, type = text)
+}
+
 /** The callee's ordinary (non-receiver) value parameters, in order. */
 internal fun BirEmitter.regularParams(callee: org.jetbrains.kotlin.ir.declarations.IrFunction): List<IrValueParameter> =
 	callee.parameters.filter { isValueParameter(it) }
@@ -967,6 +991,7 @@ private fun BirEmitter.renderCall(call: IrCall, use: kotc.frontend.SelectedCallD
 	if (callee.fqNameWhenAvailable?.asString() == "kotlin.reflect.typeOf"
 		&& callee.parameters.isEmpty() && callee.typeParameters.singleOrNull()?.isReified == true)
 		call.typeArguments.singleOrNull()?.let { return replacement(reflectedSourceType(it, call)) }
+	callableReferenceName(call)?.let { return replacement(it) }
 	// These are compiler IR operations, not declarations in the JVM runtime. Preserve their semantic owner
 	// and each operand's source type; bir2cir chooses the corresponding Kotlin array content operation.
 	if (irBuiltIns != null && (call.symbol == irBuiltIns.dataClassArrayMemberToStringSymbol ||
