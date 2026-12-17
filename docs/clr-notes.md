@@ -80,13 +80,38 @@ The "2.4.21" provenance comments in these files are left for the doc/pin sweep a
   (`append(Any?)` overload deprecated to error), `Ranges.kt`.
 - Unchanged pin: lines 1–120 of `jvm/src/kotlin/util/UnsignedJVM.kt` hash identically in v2.5.0.
 
+- `libraries/stdlib/{src,unsigned/src}`: per-file 3-way merge (base v2.4.21 `9180ce6a`, theirs v2.5.0
+  `9e595e8c`, `git merge-file`) of the 26 upstream-changed files — **all merged cleanly, no conflicts**. This is
+  what removes the `@BuilderInference` uses: 2.5.0 makes that annotation a deprecation *error*, and
+  `Collections.kt` (`buildList`) was the first stdlib compile failure.
+- 11 files new in v2.5.0 added verbatim (`kotlin.text.unicode.CodePoint*`, `util/Boolean.kt`,
+  `internal/throwNoWhenBranchMatchedException.kt`, `annotations/{WillBecomeValue,ExperimentalValueClassesApi,
+  ExperimentalCollectionLiteralsApi}.kt`).
+- New `expect`s and their CLR actuals (`libraries/stdlib/clr/…`):
+  - `kotlin.text.unicode` iteration (`codePointAt/Before/Count`, `offsetByCodePoints`): verbatim from upstream
+    `common-non-jvm` (pure Kotlin).
+  - `kotlin.text.unicode` properties and casing: **exact for BMP code points only.** The CLR Unicode tables are
+    still the Kotlin 2.4.21 Char-keyed data, so supplementary code points throw `NotImplementedError` (with
+    the code point and API named) instead of returning wrong answers. `isWhitespace`/`isISOControl` are exact
+    (no such code points outside the BMP).
+  - `internal expect val defaultRandom: Random` replaces `expect fun defaultPlatformRandom()`.
+  - `throwNoWhenBranchMatchedException` (new compiler-referenced helper), from native-wasm.
+- 2.5.0's `Sequence.kt` uses collection literals (still preview): stdlib self-builds now pass
+  `-Xcollection-literals` (in `STDLIB_OPTIN`, `scripts/lib.sh`), app builds do not.
+- Verified locally (`nix shell nixpkgs#dotnet-sdk_10 … make stdlib-klib`): the stdlib frontend KLIB builds
+  with the 2.5.0 frontend. kotc's own unit tests: 37/37 pass (`./gradlew :kotc:test`).
+
 Remaining stdlib work:
 
+- **Unicode tables** for full-range code points (unblocks supplementary `CodePoint` properties/casing).
 - **Unicode casing tables** (`unicode-casing-v2.4.21.json`, `check-unicode-casing.py`) still pin the 2.4.21
   revision. Every generated table in `native-wasm/src/generated` has a new blob in v2.5.0; refresh them with
   the JSON, blob ids and focused casing tests together (see `tests/stdlib-common-upstream/README.md`).
-- **`libraries/stdlib/{src,unsigned/src}` 3-way merge** (base = v2.4.21 blob) for the files that are not
-  restored originals has not been done, nor the enumeration of new `expect`s needing CLR actuals.
+- **Const baking (playbook step 4)** not yet verified empirically (`Int.MIN_VALUE`,
+  `Double.POSITIVE_INFINITY` app round trip). `Fir2KlibMetadataSerializer` is unchanged in 2.5.0, so the risk is
+  low, but the gate must confirm it.
+- **Other platform-specific upstream dirs** (`jvm/`, `native-wasm/`, `common-non-jvm/`) were only consulted for
+  the new actuals; changed behavior in existing CLR adaptations of them has not been reviewed.
 - Doc/pin sweep (README, CHANGELOG, CLAUDE.md, `docs/design-dll2klib.md`, `docs/dotkt-semantics.md`,
   `scripts/lib.sh` comment, `tests/special/dll2klib-e2e/run.sh` comment) deliberately left until the gate is
   green, per the playbook.
