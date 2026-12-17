@@ -1,0 +1,8 @@
+<!-- Minimal repro for the Boolean/Double text divergence the Quay corpus shows (docs/clr-notes.md). -->
+<Project Sdk="DotKt.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+</Project>

@@ -43,6 +43,18 @@ import quay.ui.i18n.LanguageMapping
 import quay.ui.shared.IoDispatcher
 import quay.ui.shared.pairing.QrCode
 import quay.ui.shared.tv.webOrigin
+import quay.ui.shared.pairing.TvPairing
+import quay.ui.shared.pairing.TvPairingApi
+import quay.ui.shared.pairing.TvPairingRunner
+import quay.ui.shared.pairing.isCompletePairingCode
+import quay.ui.shared.pairing.typedPairingCode
+import quay.api.generated.models.PairingDTO
+import quay.api.generated.models.PairingPollDTO
+import quay.api.generated.models.SessionDTO
+import quay.data.db.SelectProcessingForTitle
+import quay.data.model.latestBySlot
+import quay.data.model.ProcessingStage
+import kotlin.time.Duration.Companion.milliseconds
 
 private var failures = 0
 
@@ -282,6 +294,57 @@ suspend fun main() {
         step("qr ${t.length}") { qrSummary(t) }
     }
     QrCode.encode("HELLO")?.let { code -> for (y in 0 until code.size) println(qrRow(code, y)) }
+
+    section("processing")
+    step("latest") {
+        listOf(
+            SelectProcessingForTitle("1", "e1", VideoState.FAILED, "encoding", 0.4, "2026-01-01"),
+            SelectProcessingForTitle("2", "e1", VideoState.PACKAGING, "packaging", 1.7, "2026-01-02"),
+            SelectProcessingForTitle("3", null, VideoState.UPLOADING, null, null, "2026-01-01"),
+            SelectProcessingForTitle("4", "e2", VideoState.QUEUED, "teleporting", -1.0, "2026-01-03"),
+        ).latestBySlot().entries.joinToString { "${it.key}=${it.value.state}/${it.value.stage}/${it.value.progress}" }
+    }
+    step("stage wire") { listOf(null, "probing", "nope").map { ProcessingStage.fromWire(it) } }
+
+    section("pairing")
+    for (input in listOf("abcd e", "o0i1-abcd-2345-xyz", "", "ABCDEFGH")) {
+        step("typed '$input'") { typedPairingCode(input).let { it + " complete=" + isCompletePairingCode(it) } }
+    }
+    val pairingLog = mutableListOf<String>()
+    lateinit var pairing: TvPairing
+    val api = object : TvPairingApi {
+        var starts = 0
+        var polls = 0
+        override suspend fun start(): PairingDTO {
+            starts++
+            pairingLog += "start#$starts state=${pairing.state.value}"
+            if (starts == 1) throw IllegalStateException("offline")
+            return PairingDTO("CODE-$starts", "later", 0, "poll-$starts", "https://quay.example/pair")
+        }
+        override suspend fun poll(pollToken: String): PairingPollDTO {
+            polls++
+            pairingLog += "poll#$polls $pollToken state=${pairing.state.value}"
+            return when (polls) {
+                1 -> PairingPollDTO(PairingPollDTO.Status.PENDING)
+                2 -> PairingPollDTO(PairingPollDTO.Status.DENIED)
+                else -> PairingPollDTO(PairingPollDTO.Status.APPROVED, SessionDTO("p1", "tok"))
+            }
+        }
+    }
+    pairing = TvPairing(api, retryDelay = 5.milliseconds)
+    val session = pairing.awaitSession()
+    pairingLog.forEach(::println)
+    println("session: $session final=${pairing.state.value}")
+    coroutineScope {
+        val runner = TvPairingRunner(this)
+        val finished = mutableListOf<String>()
+        val p1 = runner.pair("https://a", { api }) { origin, s -> finished += "$origin:${s.token}"; true }
+        val p2 = runner.pair("https://a", { error("must reuse") }) { _, _ -> true }
+        println("runner reuses: ${p1 === p2}")
+        launch { p1.state.first { it.signingIn }; println("runner signing in: ${p1.state.value.code}") }
+        yield()
+        println("runner finished later: $finished")
+    }
 
     println("== done failures=$failures")
 }
