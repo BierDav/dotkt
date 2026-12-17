@@ -10,20 +10,20 @@ private fun ltIntLong(a: Int, b: Long) = a < b
 private fun cmpIntDouble(a: Int, b: Double) = a.compareTo(b)
 
 class MixedWidthNumericCompareTests {
-    @Test
+    @TestAttribute
     fun intPlusLongComparedToInt() {
         assertEquals(true, gt(1, 5L, 3))
         assertEquals(false, gt(1, 1L, 3))
         assertEquals(true, gt(0, 3_000_000_000L, Int.MAX_VALUE))
     }
 
-    @Test
+    @TestAttribute
     fun doubleComparedToInt() {
         assertEquals(true, ge(8.0, 2))
         assertEquals(false, ge(7.5, 2))
     }
 
-    @Test
+    @TestAttribute
     fun longIntBothDirections() {
         assertEquals(true, ltLongInt(1L, 2))
         assertEquals(true, ltIntLong(1, 3_000_000_000L))
