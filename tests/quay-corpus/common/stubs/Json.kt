@@ -3,9 +3,12 @@ package kotlinx.serialization.json
 sealed class JsonElement
 
 /** Only what ProgressSlotId needs: a JSON string or number literal that prints as JSON. */
-class JsonPrimitive private constructor(private val json: String) : JsonElement() {
-    constructor(value: String) : this(quote(value))
-    constructor(value: Number) : this(value.toString())
+class JsonPrimitive : JsonElement {
+    private val json: String
+
+    constructor(value: String) : super() { json = quote(value) }
+    constructor(value: Number) : super() { json = value.toString() }
+
     override fun toString(): String = json
 
     private companion object {
