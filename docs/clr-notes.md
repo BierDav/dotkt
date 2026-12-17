@@ -1,0 +1,89 @@
+# CLR notes: Kotlin 2.4.21 → 2.5.0 frontend bump (workstream `dotkt-kotlin25`)
+
+Branch `clr/kotlin-2.5.0` of BierDav/dotkt, PR BierDav/dotkt#1. Follows
+`docs/kotlin-frontend-bump-playbook.md`; upstream tracking issue tmyt/dotkt#2329.
+
+## Preflight (step 0)
+
+- `org.jetbrains.kotlin:kotlin-compiler-embeddable:2.5.0` exists on Maven Central and still bundles
+  `org/jetbrains/kotlin/cli/metadata` (6 entries, down from 38 in 2.4.0 — the classes kotc needs compile).
+- The Gradle 8.14 wrapper accepts the Kotlin 2.5.0 Gradle plugin. Running Gradle locally needs a JDK the
+  wrapper can parse: with JBR `25.0.4.1` as `JAVA_HOME` Gradle 8.14 fails with the bare message `25.0.4.1`;
+  a JDK 24 (or 21) works.
+
+## Version pins changed (step 2)
+
+| File | Pin |
+|---|---|
+| `toolchain/kotc/build.gradle.kts` | Kotlin Gradle plugin + `kotlin-compiler-embeddable` 2.5.0 |
+| `packaging/DotKt.Versions.props` | `DotKtKotlinVersion` 2.5.0 (package version `+kotlin-2.5.0`) |
+| `packaging/DotKt.Toolchain/buildShared/DotKt.Toolchain.public.props` | default `DotKtKotlinVersion` 2.5.0 |
+| `toolchain/dll2klib/Program.cs` | KLIB manifest `compiler_version=2.5.0` |
+| `tests/stdlib-common-upstream/*` | `EXPECTED_VERSION`, manifests renamed to `*-v2.5.0.sha256` |
+
+`DotKtKotlinVersion` must stay the bare Kotlin version: `DotKtX.AndroidX.Compose.Compiler.targets`
+(dotktx.compose) errors unless it equals the Compose compiler plugin version, which follows Kotlin
+(`kotlin-compose-compiler-plugin-embeddable:2.5.0`). The same applies to the kotlinx.serialization plugin.
+So DotKtX.Compose packages must be rebuilt with the 2.5.0 Compose plugin before they work on this SDK.
+
+## Compiler API breaks fixed in kotc (step 3)
+
+All found by compiling kotc against 2.5.0; each is a small, local port.
+
+1. `LanguageFeature.CompanionBlocksAndExtensions` was split into `CompanionBlocks` and
+   `CompanionExtensions` (the latter requires the former). kotc enables both as the CLR platform
+   capability (`ClrCliPipeline.kt`) and strips both from user `-XXLanguage` (`Main.kt`).
+2. `convertToIrAndActualize(specialAnnotationsProvider = …)` → `createSpecialAnnotationsProvider:
+   ((IrModuleFragment) -> IrSpecialAnnotationsProvider)?`. kotc passes `::JvmIrSpecialAnnotationSymbolProvider`,
+   which keeps it paired with `JvmIrTypeSystemContext` (that context builds its own provider from
+   `irBuiltIns.moduleFragment`) — the playbook's step-5 pairing rule.
+3. **The IR interpreter (`org.jetbrains.kotlin.ir.interpreter.*`) is gone from the compiler.** kotc used it to
+   fold explicit CLR enum constant arguments. Replaced with 2.5.0's
+   `org.jetbrains.kotlin.backend.common.ir.evaluation.evaluate`, which folds exactly
+   `FirExpressionEvaluator`'s constant language (literals, const-property reads, compile-time builtin
+   operators, `KCallable.name`, `Enum.name`). Only a full `IrConst` counts; an `IrComposite` (folded but with
+   side effects) is not a constant. Behavioral watch item: the old `OnlyBuiltins` mode and the new evaluator
+   should accept the same set; verify with the explicit-CLR-enum samples.
+4. `prepareIncrementalCompilationContextAndLibrariesScope(…, incrementalExcludesScope)` →
+   `prepareIncrementalCompilationContextAndLibrariesClasspath(configuration, projectEnvironment)` returning a
+   `JvmClasspath`; `FirJvmSessionFactory.Context` now takes a `FirJavaInterop` (kotc passes `NoJavaInterop`,
+   like upstream's metadata frontend).
+5. `additionalProvidersForMetadataLibrarySessionsInHmppMode` lambdas gained two parameters (raw regular and
+   friend dependency paths); kotc ignores them, as upstream's metadata path does.
+6. `FirVisibilityChecker.canSeeProtectedMemberOf(…)` lost the `isVariableOrNamedFunction`/`isSyntheticProperty`
+   arguments; it derives them from the symbol.
+7. `parseModuleHeader` returns a nullable `KlibMetadataProtoBuf.Header`; a KLIB without a header contributes
+   no package fragments.
+8. `ConeTypeParameterLookupTag.typeParameterSymbol` became an extension in `fir.resolve`; kotc only needed the
+   name, so it uses `lookupTag.name`.
+
+Not touched yet (comments still say "2.4.21"): the forked glue in `ClrNativeSessions.kt`,
+`ClrKlibStringTables.kt`, `ClrAppFrontendPipelinePhase.kt`, `ClrArrayDiagnostics.kt`,
+`ClrMetadataKlibPipeline.kt`. They compile, but each should be re-diffed against its 2.5.0 upstream original
+(playbook step 1) before the bump is called done.
+
+## Stdlib refresh (step 7)
+
+- `libraries/stdlib/common` replaced verbatim from v2.5.0 (commit `9e595e8c`): 14 files changed, no files
+  added or removed. Code changes: new `const val TAU` (common, no actual needed); the rest is generated-code
+  and KDoc churn.
+- Restored-original files that changed upstream and were replaced verbatim: `Maps.kt`, `Sets.kt`,
+  `SequenceBuilder.kt` (`@BuilderInference` removed), `Standard.kt` (`returnsResultOf(block)` contracts),
+  `Uuid.kt` (`parse`/`random` stable since 2.5, `@WasExperimental`), `StringBuilder.kt`
+  (`append(Any?)` overload deprecated to error), `Ranges.kt`.
+- Unchanged pin: lines 1–120 of `jvm/src/kotlin/util/UnsignedJVM.kt` hash identically in v2.5.0.
+
+Remaining stdlib work:
+
+- **Unicode casing tables** (`unicode-casing-v2.4.21.json`, `check-unicode-casing.py`) still pin the 2.4.21
+  revision. Every generated table in `native-wasm/src/generated` has a new blob in v2.5.0; refresh them with
+  the JSON, blob ids and focused casing tests together (see `tests/stdlib-common-upstream/README.md`).
+- **`libraries/stdlib/{src,unsigned/src}` 3-way merge** (base = v2.4.21 blob) for the files that are not
+  restored originals has not been done, nor the enumeration of new `expect`s needing CLR actuals.
+- Doc/pin sweep (README, CHANGELOG, CLAUDE.md, `docs/design-dll2klib.md`, `docs/dotkt-semantics.md`,
+  `scripts/lib.sh` comment, `tests/special/dll2klib-e2e/run.sh` comment) deliberately left until the gate is
+  green, per the playbook.
+
+## Gate status
+
+See the PR's `verify` checks. Triage of failures is recorded below as runs complete.
