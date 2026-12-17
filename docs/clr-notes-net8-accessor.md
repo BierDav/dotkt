@@ -26,21 +26,23 @@ The decision is in bir2cir:
   `BirEmitterDeclarations.kt`.
 
 ## Proposed fix (target framework < 9, owner or method generic)
-Most such edges are **same-assembly** (ArrayDeque's ctor touching private members of its own nested/companion
+Likely (not verified) most such edges are **same-assembly** (ArrayDeque's ctor touching private members of its own nested/companion
 types after ownership lowering moved code between TypeDefs). Options, cheapest first:
 1. **Same assembly → widen instead of accessor.** In `UnsafeAccessorLowering`, when `TargetFramework < net9` and
    the target is local (`…has no selected local MethodDef/FieldDef` paths already distinguish local vs referenced)
    and the owner or method is generic, change the target's CIL accessibility to `assembly` (internal) and emit a
-   direct `call`/`ldfld`/`newobj` instead of an extern. Kotlin visibility is kept in metadata attributes, so only
-   CLR access widens (contradicts the "No target declaration is widened" invariant, so gate it on net<9 only).
+   direct `call`/`ldfld`/`newobj` instead of an extern. Not verified that Kotlin
+   visibility metadata stays correct after the CLR access widens (contradicts the "No target declaration is widened" invariant, so gate it on net<9 only).
 2. **Cross assembly, generic owner** → emit `[assembly: IgnoresAccessChecksTo("<target>")]` on the caller assembly
-   and a direct reference. CoreCLR honors `IgnoresAccessChecksToAttribute` (defined by the caller, name-matched)
-   on .NET 5+. Needs a polyfill attribute type emitted into the assembly (like
+   and a direct reference. Reportedly CoreCLR honors an `IgnoresAccessChecksToAttribute` the caller defines (matched by name);
+   not verified on .NET 8 here. Needs a polyfill attribute type emitted into the assembly (like
    `tests/special/native-enum-order/fixture/InternalPolyfill.cs`).
 3. Non-generic owners keep `[UnsafeAccessor]` (works on .NET 8).
 
-The target framework must reach bir2cir (check how `clr/net8` passes TFM to kotc/bir2cir; the stdlib already
-splits `libraries/stdlib/clr-net9` vs `clr-pre-net9`, so a TFM switch exists at the SDK/MSBuild level).
+Checked: bir2cir and kotc have **no** target-framework input today (no TargetFramework/net9 reference in
+`toolchain/bir2cir` or `toolchain/kotc/src`); only ilemit writes `TargetFrameworkAttribute`
+(`Emitter.Assembly.cs:68`). The stdlib split (`libraries/stdlib/clr-net9` vs `clr-pre-net9`) is a source-set
+switch. So the fix first needs a new bir2cir option (e.g. `--target-framework-major`) passed from the SDK.
 
 ## The 3 net9+ APIs
 - `OrderedDictionary<,>`: `libraries/stdlib/clr-net9/kotlin/collections/OrderedMapClr.kt:17`
