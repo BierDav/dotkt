@@ -216,12 +216,15 @@ collect_stdlib_sources() {
 	mapfile -t STDLIB_SRC      < <(find "$ROOT/libraries/stdlib/src" -name '*.kt')
 	mapfile -t STDLIB_UNSIGNED < <(find "$ROOT/libraries/stdlib/unsigned/src" -name '*.kt')
 	mapfile -t STDLIB_CLR      < <(find "$ROOT/libraries/stdlib/clr" -name '*.kt' ! -path "$ROOT/libraries/stdlib/clr/common/*")
-	# Version-gated CLR actuals: libraries/stdlib/clr-net<N> holds code that binds BCL APIs first shipped in .NET N.
+	# Version-gated CLR actuals: libraries/stdlib/clr-net<N> binds BCL APIs first shipped in .NET N (built when the
+	# target is net<N> or later); libraries/stdlib/clr-pre-net<N> holds its fallback (built below net<N>).
 	local gated n
-	for gated in "$ROOT"/libraries/stdlib/clr-net*; do
+	for gated in "$ROOT"/libraries/stdlib/clr-net* "$ROOT"/libraries/stdlib/clr-pre-net*; do
 		[[ -d "$gated" ]] || continue
-		n="${gated##*/clr-net}"
-		(( DOTKT_TFM_MAJOR >= n )) || continue
+		case "${gated##*/}" in
+			clr-pre-net*) n="${gated##*/clr-pre-net}"; (( DOTKT_TFM_MAJOR < n )) || continue ;;
+			*)            n="${gated##*/clr-net}";     (( DOTKT_TFM_MAJOR >= n )) || continue ;;
+		esac
 		mapfile -t -O "${#STDLIB_CLR[@]}" STDLIB_CLR < <(find "$gated" -name '*.kt')
 	done
 	local all=("${STDLIB_COMMON[@]}" "${STDLIB_SRC[@]}" "${STDLIB_UNSIGNED[@]}")
