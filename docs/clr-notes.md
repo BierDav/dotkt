@@ -116,6 +116,49 @@ Remaining stdlib work:
   `scripts/lib.sh` comment, `tests/special/dll2klib-e2e/run.sh` comment) deliberately left until the gate is
   green, per the playbook.
 
+## BLOCKER: Fir2Ir now always emits rich callable references (KT-86453)
+
+The stdlib *reference DLL* stage (`make stdlib-ref`: kotc → BIR) fails with 31 errors of one kind:
+
+```
+error: the .NET backend does not support this expression yet: the IR node IrRichFunctionReferenceImpl has no .NET lowering
+error: … IrRichPropertyReferenceImpl has no .NET lowering
+```
+
+They hit unchanged code too (`text/Strings.kt`, `text/Indent.kt`, `time/Instant.kt`, `time/TimeSources.kt`,
+`coroutines/CoroutineContextImpl.kt`, generated `_Sequences.kt`, CLR's `RegexClr.kt` and `ClrEventPolicy.kt`).
+
+Root cause: in 2.4.21 `CallAndReferenceGenerator` produced `IrRichFunctionReference`/`IrRichPropertyReference`
+only for references with context parameters (`// TODO(KT-86453) drop else branch and always generate rich
+reference`). 2.5.0 resolved KT-86453: **every** callable reference (`::f`, `A::b`, adapted references,
+`String::length`) is now a rich reference straight out of Fir2Ir. kotc's emitter dispatches only on the legacy
+`IrFunctionReference`/`IrPropertyReference` (`BirEmitterExpressions.kt:727-752`, `functionRef`, `propertyRef`,
+`adapterRef`, `boundExtFnRef`, `BirEmitterLocalFunctionRefs.kt`, `BirEmitter.kt:1139` materialization,
+`BirEmitterLifts.kt:239` capture analysis), so it has no lowering for them.
+
+Minimal repro (any callable reference):
+
+```kotlin
+fun main() { val f: (String) -> Int = String::length; println(f("abc")) }
+```
+
+Fix options (next step, needs design, not a patch):
+1. **Lower rich references natively** (preferred, matches upstream's direction): a rich reference is a lambda
+   whose `invokeFunction` takes `boundValues` first — emit it through the existing `lambda(IrFunctionExpression)`
+   closure path, keeping `reflectionTargetSymbol` for `KCallable` metadata (name, `callableReference` equality,
+   `KProperty` get/set). Then delete the legacy-shape-only code paths once green.
+2. A kotc-side pre-pass converting rich references back to the legacy shape (as 2.4.21 Fir2Ir produced them)
+   before BIR emission. Smaller diff, but it reimplements code upstream just deleted and will keep drifting.
+
+Either way the capture analysis (`BirEmitterLifts.kt` around 224-239 and 1878-1920) and the inline-lambda
+detection in `BirEmitterInline.kt` (`a is IrFunctionExpression`) must learn the new node, because inline
+functions taking `::ref` arguments are common in the stdlib.
+
 ## Gate status
 
-See the PR's `verify` checks. Triage of failures is recorded below as runs complete.
+- Local (verified): kotc compiles against 2.5.0; `./gradlew :kotc:test` 37/37 pass; `make stdlib-klib` builds
+  the stdlib frontend KLIB; `make stdlib-ref` fails on the rich-reference blocker above.
+- GitHub Actions `verify` on the PR: runs 1–2 (pre-fix commits) failed in `prerequisites`; later runs were still
+  queued behind other workstreams when this was written, and the Actions API was rate-limited for this account,
+  so their logs could not be read. Expect `prerequisites` to fail at `make stdlib` with the blocker above until
+  rich references are lowered.
