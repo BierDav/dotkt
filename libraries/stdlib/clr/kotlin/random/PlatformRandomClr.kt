@@ -12,9 +12,8 @@ import kotlin.internal.InlineOnly
 @kotlin.clr.ClrIntrinsic("System.Diagnostics.Stopwatch.GetTimestamp")
 internal fun clrEntropyTimestamp(): Long = TODO("clr binding should be implemented")
 
-@InlineOnly
-internal actual inline fun defaultPlatformRandom(): Random =
-    Random(clrEntropyTimestamp())
+// Kotlin 2.5.0 replaced `expect fun defaultPlatformRandom()` (cached in Random.Default) with this value.
+internal actual val defaultRandom: Random = Random(clrEntropyTimestamp())
 
 internal actual fun doubleFromParts(hi26: Int, low27: Int): Double =
     (hi26.toLong().shl(27) + low27) / (1L shl 53).toDouble()
