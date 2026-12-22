@@ -1,5 +1,6 @@
 // Entering a protected region again must evaluate its suspend calls again, whether the previous evaluation returned
 // synchronously, resumed, or threw. Every shape runs with a callee that completes synchronously and one that suspends.
+// Loops are bounded, so that a call which is not evaluated again fails its assertion instead of looping forever.
 import NUnit.Framework.TestAttribute
 import NUnit.Framework.Legacy.ClassicAssert.AreEqual as assertEquals
 import System.OperationCanceledException
@@ -48,7 +49,7 @@ private suspend fun tryLoopNamed(source: TryLoopSource, out: MutableList<Any?>) 
 }
 
 private suspend fun tryLoopReturn(source: TryLoopSource, out: MutableList<Any?>): Int {
-    while (true) {
+    for (attempt in 0 until 5) {
         try {
             val value = source.next()
             if (value == 0) continue
@@ -58,6 +59,7 @@ private suspend fun tryLoopReturn(source: TryLoopSource, out: MutableList<Any?>)
             out.add("f")
         }
     }
+    return -1
 }
 
 private suspend fun <T> tryLoopGeneric(source: TryLoopSource, values: List<T>): List<T> {
@@ -121,13 +123,13 @@ class SuspendTryLoopTests {
         // The callee fails before it returns to the caller, so the call has no resume of its own.
         for (failFirst in listOf(true, false)) {
             forBothCallees("0,e1,2,e3 calls=4") { source, out ->
-                while (source.calls < 4) {
+                for (attempt in 0 until 4) {
                     try { out.add(source.nextOrFail(failFirst)) } catch (failure: IllegalStateException) { out.add("e" + failure.message) }
                 }
             }
             // The failure leaves the inner region and is handled by the outer one.
             forBothCallees("0,f,f,e1,2,f,f,e3 calls=4") { source, out ->
-                while (source.calls < 4) {
+                for (attempt in 0 until 4) {
                     try {
                         try { out.add(source.nextOrFail(failFirst)) } finally { out.add("f") }
                     } catch (failure: IllegalStateException) { out.add("e" + failure.message) }
@@ -161,7 +163,7 @@ class SuspendTryLoopTests {
         forBothCallees("f,1,f,f,20 calls=3") { source, out -> out.add(tryLoopReturn(source, out)) }
         forBothCallees("f,1,f,f,3,f,4,f,5,f calls=6") { source, out ->
             outer@ for (outer in 0 until 2) {
-                while (true) {
+                for (attempt in 0 until 5) {
                     try {
                         val value = source.next()
                         if (value == 0) continue
@@ -224,7 +226,7 @@ class SuspendTryLoopTests {
     fun cancellationLeavesTheLoopOnce() {
         forBothCallees("0,f,f,cancelled calls=2") { source, out ->
             try {
-                while (true) {
+                for (attempt in 0 until 5) {
                     try {
                         val value = source.next()
                         if (value == 1) throw CancellationException("stop")
