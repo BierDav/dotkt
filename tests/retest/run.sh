@@ -2,7 +2,8 @@
 # Build and run one repro against one DotKt SDK, and write a one-line verdict.
 #   tests/retest/run.sh <repro> [sdk-version]      (default 0.9.41)
 # Environment: DOTKTX_COROUTINES_VERSION, DOTKT_LOCAL_FEED (a `make pack` feed used for DotKt.*), RETEST_OUT.
-# Exit 0: every check passed (the bug is gone). Exit 1: the bug is still there (build error or failed check).
+# Exit 0: every check passed (the bug is gone). Exit 1: BROKEN (build error or failed check), or BLOCKED (a published
+# DotKtX package is not readable by this SDK, so the repro never got to its own code).
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repro="${1:?usage: run.sh <repro> [sdk-version]}"
@@ -45,6 +46,8 @@ if ! dotnet build -c Release -v m -o "$out/bin" "-p:DotKtXCoroutinesVersion=$cor
 	detail="$(grep -E 'error|bir2cir:|ilemit:|Unhandled|Exception' "$out/build.log" | grep -vE '^ *[0-9]+ Error|MSB3073.*exited|warning|ref-reader collapse|bir2cir: lowered' | sort -u | head -4 | sed -E "s|$out/src/||g; s/ \[[^]]*ktproj\]$//")"
 	[[ -n "$detail" ]] || detail="$(tail -5 "$out/build.log")"
 	status=BROKEN
+	# A published DotKtX package this SDK cannot read says nothing about the bug.
+	if grep -q 'dll2klib: trusted' "$out/build.log"; then status=BLOCKED; detail="$(grep -h 'dll2klib: trusted' "$out/build.log" | sort -u | head -1)"; fi
 else
 	phase=run
 	perl -e 'alarm shift; exec @ARGV' 60 dotnet "$out/bin/app.dll" > "$out/run.log" 2>&1; code=$?
