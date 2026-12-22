@@ -1,0 +1,13 @@
+# Merged onto v0.9.41 in this order by build.py, one merge commit each.
+# To drop a fix, delete its line. A branch stacked on another one comes after it.
+backport/0.9.41/suspend-try-loop
+backport/0.9.41/suspend-finally-race
+backport/0.9.41/mixed-width-compare
+backport/0.9.41/nullable-conditional-type
+backport/0.9.41/suspend-statement-order
+backport/0.9.41/projected-view-cache
+backport/0.9.41/nullable-enum-ordinal
+backport/0.9.41/function-value-conversion
+# Stand-in; replace with backport/0.9.41/local-types-per-file when that exists.
+clr/patched-local-types-standin
+clr/patched-packaging
