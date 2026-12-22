@@ -1,0 +1,3 @@
+Decisions for build.py: a conflict as `git merge-file --diff3` prints it, then the text to use, up to the line of
+percent signs. A note before them goes into the merge commit.
+

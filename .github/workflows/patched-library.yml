@@ -1,0 +1,58 @@
+# Rebuilds, tests and packs one of the DotKtX libraries with the SDK of the calling run.
+# See eng/patched/README.md. The source commit comes from eng/patched/libraries.txt.
+name: patched-library
+
+on:
+  workflow_call:
+    inputs:
+      library: { required: true, type: string }
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: dotkt, sparse-checkout: eng/patched }
+      - id: source
+        run: |
+          commit=$(awk -v name='${{ inputs.library }}' '$1 == name { print $3 }' dotkt/eng/patched/libraries.txt)
+          test -n "$commit"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: BierDav/dotktx.${{ inputs.library }}
+          ref: ${{ steps.source.outputs.commit }}
+          path: library
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/download-artifact@v4
+        with: { name: ci-nuget-feed, path: library/patched-feed }
+      - uses: actions/download-artifact@v4
+        with: { pattern: patched-library-*, path: library/patched-feed, merge-multiple: true }
+      - run: bash scripts/verify.sh
+        working-directory: library
+      - run: bash scripts/pack.sh
+        working-directory: library
+      - if: hashFiles('library/scripts/verify-packages.sh') != ''
+        run: bash scripts/verify-packages.sh
+        working-directory: library
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verification-${{ inputs.library }}
+          path: library/artifacts/verification/
+          retention-days: 7
+          if-no-files-found: ignore
+      # Only packages with a version of ours: the unchanged Compose compiler package stays the published one.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: patched-library-${{ inputs.library }}
+          path: library/artifacts/packages/*-bierdav.*.nupkg
+          retention-days: 7
+          if-no-files-found: error
