@@ -71,6 +71,7 @@ static partial class ForeignStarProjectionBinding
         foreach (var file in roots)
         {
             var synthesized = new HashSet<BirClosureDefinition>(ReferenceEqualityComparer.Instance);
+            var writes = new SourceGraphRewrite.LocalWrites(file);
             Walk(new BirGraphSlot(() => file, _ => throw new InvalidOperationException("A file is not an expression")), null,
                 ImmutableDictionary.Create<string, LocalFacts>(StringComparer.Ordinal));
             result.Add(MaterializeSourceAdapters(file, synthesized, refs, admitMaterialized, projectMaterialized));
@@ -85,7 +86,7 @@ static partial class ForeignStarProjectionBinding
                     local.Sty = BirGraphValue.CopyType(localType);
                 // The view is a fact of the authored initializer; binding below may replace that expression.
                 var variable = node as BirVariable;
-                var view = variable == null ? null : DeclaredClosedView(variable, owner,
+                var view = variable == null ? null : DeclaredClosedView(variable, owner, writes,
                     name => locals.GetValueOrDefault(name)?.ClosedView, refs);
                 SourceGraphRewrite.VisitChildren(node, locals, (child, scope) => Walk(child, node, scope));
                 if (variable is { Name.HasValue: true })
