@@ -417,20 +417,29 @@ static partial class NullableTvErasureCallRealign
             Recv = new BirLocal { Name = "captured", Sty = ownerType }, Args = Array.Empty<IBirExpression>(),
             Ret = nullable, Sty = nullable };
         var bodyValue = new BirVariable { Name = "result", Type = erased, Init = call };
-        var suspension = new BirNewSuspendLambda { Arity = 0, SuspendRet = erased,
-            Params = Array.Empty<BirLambdaParameter>(), Body = new IBirStatement[] { bodyValue },
+        var exit = new BirReturn { Value = OptionalField<IBirExpression>.Of((IBirExpression)call.DeepClone()) };
+        var suspension = new BirNewSuspendLambda { Arity = 0, SuspendRet = nullable,
+            Params = Array.Empty<BirLambdaParameter>(), Body = new IBirStatement[] { bodyValue, exit },
             Captures = new[] { new BirCaptureDescriptor { Name = "captured", Type = ownerType } },
             CapValues = new IBirExpression[] { new BirLocal { Name = "captured", Sty = ownerType } },
-            FuncType = new TypeNode.Fn(true, erased, Array.Empty<TypeNode>()) };
-        var caller = new BirFunctionDeclaration { Name = "make", Params = new[] {
-            new BirParameter { Name = "captured", Type = ownerType } },
-            Body = new IBirStatement[] { new BirVariable { Name = "block", Type = suspension.FuncType.Value, Init = suspension } } };
+            FuncType = new TypeNode.Fn(true, nullable, Array.Empty<TypeNode>()) };
+        // The enclosing function returns another type and has its own local of the same name.
+        var text = new TypeNode.Fqn("kotlin.String");
+        var after = new BirLocal { Name = "result", Sty = text };
+        var caller = new BirFunctionDeclaration { Name = "make", Ret = text, Params = new[] {
+            new BirParameter { Name = "captured", Type = ownerType }, new BirParameter { Name = "result", Type = text } },
+            Body = new IBirStatement[] { new BirVariable { Name = "block", Type = suspension.FuncType.Value, Init = suspension },
+                new BirReturn { Value = after } } };
         var file = new BirFileDeclaration { Methods = new[] { caller }, Types = new IBirTypeDeclaration[] { owner } };
         var index = CollectDeclaredMemberRets(new[] { file });
         ApplySourceUses(file, index, type => type.Name == "kotlin.Int", null);
         if (!ReferenceEquals(suspension.Body.Value[0], bodyValue) || call.Ret.Value != erased || call.Sty.Value != erased
             || !ReferenceEquals(bodyValue.Init.Value, call) || suspension.CapValues.Value[0] is not BirLocal)
             throw new InvalidOperationException("Typed source-use flow skipped the live suspend-lambda body or replaced its construction operands");
+        if (exit.Value.Value is not BirCast { Type.Value: var result } || result != nullable)
+            throw new InvalidOperationException("A suspend lambda's return did not take the lambda's result type");
+        if (after.Sty.Value != text)
+            throw new InvalidOperationException("A local of a suspend lambda changed the enclosing function's local of the same name");
     }
 
     static void SourceUseVisibilitySelfTest()
