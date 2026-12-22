@@ -17,7 +17,7 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 1 | Arithmetic with a narrower left operand, compared directly | 01a, 01c, 01d | broken | **broken** | **broken** |
 | 2 | Covariant generic override (vectorize), see below for the trigger | 02e, 02g, 02h, 02f (across assemblies) | broken | **broken** | **broken** |
 | 3 | Extension property on `CharSequence` | 03a, 03b | build error | **broken, worse: garbage or crash** | **broken** |
-| 4 | `.name` on a function reference: direct, local, parameter | 04a, 04b, 04c | broken | **broken** | **broken** |
+| 4 | `.name` on a function reference: direct, local, parameter, after a generic call | 04a, 04b, 04c, 04e | broken | **broken** | **broken** |
 | 5 | expect subclass checked against an actual-only abstract member | 05 | broken | **broken** | **broken** |
 | 6 | Default argument reads another assembly's internal companion | 06 | broken | **broken** | **broken** |
 | 7 | `Int? ?: Int?`, `"${intOrNull ?: "??"}"` (LocalDateTime.parse) | 07 | broken | **broken** | **broken** |
@@ -64,12 +64,13 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 40 | `CharSequence` as a type argument: `1 to text`, `map.getValue(k)`, `list.filter { }`, member `tool.id(text)`; `list.contains(text)` is false | 40 | broken | **broken** | **broken** |
 | 41 | A local `List<*>` `var` that is assigned again is read as its first value's type | 41 | not run | works | not run |
 | 42 | `stackBuffer { }` as a later operand of an expression | 42 | not run | **broken** | not run |
-| 43 | A nullable Kotlin function passed to a .NET delegate parameter: build error | 43a, 43b | not run | see below | see below |
-| 44 | A nullable function value passed to a parameter `Function<*>?` | 44 | not run | see below | see below |
-| 45 | An object of a class that implements a function type, in star-projected members and generic slots | 45 | not run | see below | see below |
-| 46 | A function value that a generic call returns as `T?`, passed on directly: `call(f.takeIf { on })` | 46 | not run | see below | see below |
-| 47 | A local is taken for another one with the same generated name: build error | 47 | not run | see below | see below |
-| 48 | `size`, `isEmpty()` and `[i]` through `List<T>` use reflection on every call | 48 | not run | see below | see below |
+| 43 | A nullable Kotlin function passed to a .NET delegate parameter: build error | 43a, 43b | not run | **broken** | MAIN |
+| 44 | Any function value passed to a parameter `Function<*>` or `Function<*>?` | 44 | not run | **broken** | MAIN |
+| 45 | An object of a class that implements a function type, in star-projected members and generic slots | 45 | not run | **broken** | MAIN |
+| 46 | A function value that a generic call returns as `T?`, passed on directly: `call(f.takeIf { on })` | 46 | not run | **broken** | MAIN |
+| 47 | A local is taken for another one with the same generated name: build error | 47 | not run | **broken** | MAIN |
+| 48 | `size`, `isEmpty()` and `[i]` through `List<T>` use reflection on every call: about 900 bytes | 48 | not run | **broken** | MAIN |
+| 49 | Default argument of a generic function that reads a star-projected list by index: kotc stops | 49 | not run | **broken** | MAIN |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** |
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
@@ -260,6 +261,28 @@ sources and the dumped IR; the compiler was not changed. "Confirmed" means that 
 
 41 is not a bug of a released DotKt: a fix in builds 1 to 5 of the patched packages (0.9.42-bierdav.N) causes it. It is here to check
 the next builds. The same for 42 with an early exit in a suspend function; the other cases of 42 fail on 0.9.41 too.
+
+43. `bir2cir: SAM conversion has no projected CLR delegate target or operand`. A function that is not nullable works.
+44. `InvalidCastException: Func -> kotlin.Function$star`, also for a lambda and a value that is not nullable. *Workaround:* `Any`.
+49. `IllegalStateException: Captured Type does not have a classifier` in kotc. *Code (from the trace, by the reviewer of BierDav/dotkt#13):* `BirEmitterCallPlan.kt:176`.
+
+**Patched build 5** (0.9.42-bierdav.5) against 0.9.41, Linux x64 and macOS arm64, measured with the packages of each fix alone:
+
+| Fixed | By |
+|---|---|
+| 1a, 1c, 1d | BierDav/dotkt#6 |
+| 7, 24, 24b | #7 |
+| 8c, 8d, 8e | #5 (and #9, which contains it) |
+| 26, 26b, `.ordinal` in 36 | #11 |
+| 27 | #9 |
+| 28, 28b | #8 |
+| 45 without `remove`, which needs a newer commit of the PR (cf833df6c) | #12 |
+| 46 | #14 |
+| 47 | #13 |
+| 48 | #10 |
+
+Worse: 41 (#13, fixed in 57a4fadee) and 42 with an early exit (#8). All other entries are unchanged. NativeAOT collections: exactly the
+same cases fail as with 0.9.41.
 
 By design: `r is String` is true for a `StringBuilder` that went through a `CharSequence`, because that takes a snapshot as a
 string (`docs/dotkt-semantics.md`, 5b). A .NET struct receiver that its own argument changes, `s.AddDays(run { s = …; 1.0 })`,
