@@ -475,7 +475,9 @@ internal fun starProjectionInvoke(
     } else definition
     if (methodTypeArguments.size != 0) method = method.makeGenericMethod(methodTypeArguments)
     try {
-        return method.invokeOperands(receiver, arguments)
+        val result = method.invokeOperands(receiver, arguments)
+        // A result declared as a type parameter is read as Any; a declared delegate stays the delegate.
+        return if (definition.returnType.isGenericParameter) kotlinFunctionObject(result) else result
     } catch (failure: StarProjectionInvocationException) {
         throw (failure.innerException ?: failure)
     }
