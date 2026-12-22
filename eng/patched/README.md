@@ -50,9 +50,9 @@ not be mixed in. A leftover shows up as NU1107, NU1605 or NU1608 on restore.
 
 ## Known problems
 
-- Builds 1 to 4: `stackBuffer { … }` with an early exit inside, as a later operand of an expression in a suspend function,
+- Builds 1 to 5: `stackBuffer { … }` with an early exit inside, as a later operand of an expression in a suspend function,
   throws InvalidProgramException. `suspend-statement-order` causes it; upstream 0.9.41 is not affected.
-- Builds 1 to 4: a read of a collection through a widened type keeps collectible assemblies loaded, and calls back more
+- Builds 1 to 5: a read of a collection through a widened type keeps collectible assemblies loaded, and calls back more
   often into objects that implement `IDynamicInterfaceCastable`. `projected-view-cache` causes both; upstream 0.9.41 is
   not affected.
 
