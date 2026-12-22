@@ -1,0 +1,47 @@
+# The whole table in tests/retest against the packages of another CI run, next to released 0.9.41, on x64 and arm64.
+#   gh workflow run retest-packages.yml -R BierDav/dotkt --ref clr/retest-0.9.41 -f run=<verify run id>
+name: retest-packages
+
+permissions:
+  contents: read
+  actions: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Id of the verify run that has the ci-nuget-feed artifact
+        required: true
+
+jobs:
+  table:
+    name: table / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, macos-15 ]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: ${{ inputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - run: tests/retest/all.sh 0.9.41 "run:$RUN" | tee -a table.md "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - name: The programs from the issue drafts, exactly as they are
+        if: always()
+        run: tests/retest/issues.sh main "$PWD/build/feeds/$RUN" | tee issues.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: table-${{ matrix.os }}
+          path: |
+            table.md
+            issues.txt
+            build/retest-all/*/*/*/result.tsv
+            build/retest-all/*/*/*/*.log

@@ -1,0 +1,114 @@
+# tests/retest/aot-collections: collection operations under NativeAOT compared with the JIT.
+# By hand, with the packages of a verify run instead of released 0.9.41:
+#   gh workflow run retest-aot-collections.yml -R BierDav/dotkt --ref clr/retest-0.9.41 -f run=<verify run id>
+name: retest-aot-collections
+
+permissions:
+  contents: read
+  actions: read
+
+on:
+  push:
+    branches: [ clr/retest-0.9.41 ]
+    paths: [ 'tests/retest/aot-collections/**', '.github/workflows/retest-aot-collections.yml' ]
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Id of a verify run with the ci-nuget-feed artifact (empty = released 0.9.41)
+        default: ''
+
+concurrency:
+  group: retest-aot-collections-${{ github.ref }}-${{ inputs.run }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - run: |
+          sdk=0.9.41
+          if [[ -n "$RUN" ]]; then gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n ci-nuget-feed -D feed; sdk="$PWD/feed"; fi
+          tests/retest/aot-collections/run.sh build "$sdk" work
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: collections-build
+          path: |
+            work/bin
+            work/app/alone.txt
+            work/jit-*.txt
+
+  all:
+    name: all / ${{ matrix.roots }} / ${{ matrix.rid }}
+    needs: build
+    runs-on: ${{ matrix.rid == 'linux-x64' && 'ubuntu-latest' || 'macos-15' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [ linux-x64 ]
+        roots: [ none, stdlib, aotroots, both ]
+        include: [ { rid: osx-arm64, roots: none } ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - uses: actions/download-artifact@v4
+        with: { name: collections-build, path: work }
+      - run: tests/retest/aot-collections/run.sh all work ${{ matrix.rid }} ${{ matrix.roots }} | tee "$GITHUB_STEP_SUMMARY" work/summary.txt
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: all-${{ matrix.roots }}-${{ matrix.rid }}
+          path: |
+            work/summary.txt
+            work/aot-*.txt
+            work/*/publish.log
+
+  alone:
+    name: alone / ${{ matrix.shard }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - uses: actions/download-artifact@v4
+        with: { name: collections-build, path: work }
+      - name: Every program, then the failing ones again with each kind of roots
+        shell: bash
+        run: |
+          run=tests/retest/aot-collections/run.sh; rc=0
+          echo '## no roots'; $run alone work linux-x64 none ${{ matrix.shard }} 10 | tee work/none.txt || rc=1
+          ONLY="$(sed -n 's/^failing: //p' work/none.txt)"
+          if [[ -n "$ONLY" ]]; then
+            export ONLY
+            for roots in stdlib aotroots both; do echo "## $roots"; $run alone work linux-x64 $roots ${{ matrix.shard }} | tee work/$roots.txt || true; done
+          fi
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alone-${{ matrix.shard }}
+          path: |
+            work/*.txt
