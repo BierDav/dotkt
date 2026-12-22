@@ -136,15 +136,16 @@ suspend fun suspendEvaluationLocalValueClassCompanion(): Int =
 
 // ---- a nullable enum operand is read at its place, before a later suspension ---------------------------------
 private enum class SuspendEvaluationLevel { LOW, MIDDLE, HIGH }
-private suspend fun suspendEvaluationNullableOrdinal(level: SuspendEvaluationLevel?): Int =
-    level!!.ordinal * 10 + suspendEvaluationLevel(level)!!.ordinal
-private suspend fun suspendEvaluationLevel(level: SuspendEvaluationLevel?): SuspendEvaluationLevel? =
-    suspendCoroutine { it.resume(level) }
+private suspend fun suspendEvaluationRank(level: SuspendEvaluationLevel?): Int = suspendCoroutine { it.resume(level!!.ordinal) }
+private suspend fun suspendEvaluationNullableOrdinal(level: SuspendEvaluationLevel?): Int {
+    val before = level!!.ordinal * 10 + suspendEvaluationRank(level)
+    return level!!.ordinal * 100 + before
+}
 
 class SuspendEvaluationOrderTests {
     @TestAttribute
     fun nullableEnumOrdinalAcrossSuspension() {
-        assertEquals(22, blockOn { suspendEvaluationNullableOrdinal(SuspendEvaluationLevel.HIGH) })
+        assertEquals(222, blockOn { suspendEvaluationNullableOrdinal(SuspendEvaluationLevel.HIGH) })
         assertEquals(0, blockOn { suspendEvaluationNullableOrdinal(SuspendEvaluationLevel.LOW) })
     }
 
