@@ -29,6 +29,18 @@ fun listGetString(value: Any): String = (value as List<String>)[0]
 fun listGetObject(value: Any): Any? = (value as List<Any?>)[0]
 fun listGetSize(value: Any): Int = (value as List<*>).size
 
+@Suppress("UNCHECKED_CAST")
+fun checkListReads(value: Any, expected: Array<Any?>) {
+    val list = value as List<Any?>
+    val collection = value as Collection<*>
+    check(list.size == expected.size && collection.size == expected.size && (value as MutableList<*>).size == expected.size)
+    check(list.isEmpty() == expected.isEmpty() && collection.isEmpty() == expected.isEmpty())
+    for (index in expected.indices) check(list[index] == expected[index] && (value as MutableList<*>)[index] == expected[index])
+    var next = 0
+    for (element in list) check(element == expected[next++])
+    check(next == expected.size)
+}
+
 fun nativeListGetStar(value: Any, index: Int): Any? =
     (value as System.Collections.Generic.List<*>)[index]
 
