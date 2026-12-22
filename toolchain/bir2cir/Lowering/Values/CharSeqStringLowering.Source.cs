@@ -184,7 +184,7 @@ static partial class CharSeqStringLowering
             if (!HasSourceParameterArray(node)) return this;
             var vars = new Dictionary<string, TypeNode>(Vars, StringComparer.Ordinal);
             node.VisitSourceParameters((name, type) => vars[name] = IsCharSeqT(type) ? LowerTokT(type) : type);
-            var returnType = node is BirNewSuspendLambda lambda ? lambda.SuspendRet.OrDefault() : OwnType(node, "ret");
+            var returnType = OwnType(node, "ret");
             var ret = returnType == null ? RetCharSeq : IsCharSeqT(returnType) && !HasOpenSuspendResult(node) ? returnType : null;
             return new SourceEnv(vars, ret, References, Slots);
         }
@@ -360,9 +360,6 @@ static partial class CharSeqStringLowering
                 variable.Type = LowerTokT(variable.Type.Value);
                 if (variable.Init.HasValue && SnapshotAtSlot(variable.Init.Value, env, slot) is { } initializer)
                     variable.Init = ExpressionField(initializer);
-                break;
-            case BirNewSuspendLambda lambda when IsCharSeqT(lambda.SuspendRet.OrDefault()):
-                lambda.SuspendRet = LowerTokT(lambda.SuspendRet.Value);
                 break;
             case BirCallStatic call:
                 LowerLocalCall(call, env, localFns);
