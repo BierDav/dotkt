@@ -12,6 +12,7 @@ fun <T> same(value: T): T = value
 class Source(val text: String) { suspend fun load() = text }
 open class Base(val load: suspend () -> String)
 class ViaSuper(text: String) : Base({ text })
+class Fixed : Base({ "fixed" })
 class ViaThis(val load: suspend () -> String) {
     constructor(text: String) : this({ text })
     constructor(number: Int) : this({ "constant" })
@@ -22,6 +23,7 @@ object Single : Base({ "object" })
 
 fun main() {
     check("super(...)", "x") { val r = runSuspend { ViaSuper("x").load() }; r }
+    check("super(...), nothing captured", "fixed") { val r = runSuspend { Fixed().load() }; r }
     check("this(...)", "x") { val r = runSuspend { ViaThis("x").load() }; r }
     check("this(...), nothing captured", "constant") { val r = runSuspend { ViaThis(1).load() }; r }
     check("this(source::load)", "x") { val r = runSuspend { ViaThis(Source("x")).load() }; r }
