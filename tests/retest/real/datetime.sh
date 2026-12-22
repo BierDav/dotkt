@@ -7,6 +7,14 @@ sdk="$1"; work="$2"
 ser="$work/clr/artifacts/kotlinx.serialization"
 [[ -d "$ser/.git" ]] || git clone -q --depth 1 -b clr/dotkt https://github.com/BierDav/kotlinx.serialization "$ser"
 sed -i.bak -E "s/(\"DotKt\.Sdk(\.Mpp)?\": )\"[^\"]*\"/\1\"$sdk\"/" "$work/clr/global.json" "$ser/clr/global.json"
+# 0.9.41 cannot compile a ComparableTimeMark subclass (repro 14). Take the deprecated asTimeSource() out to get further.
+clock="$work/core/common/src/Clock.kt"
+if [[ "$sdk" != 0.9.37 && -z "${KEEP_CLOCK:-}" ]] && grep -q 'class InstantTimeMark' "$clock"; then
+	n="$(grep -n '@Deprecated("This function is deprecated because Clock.System.asTimeSource' "$clock" | cut -d: -f1)"
+	m="$(awk -v n="$n" 'NR<n && /^\/\*\*/{m=NR} END{print m}' "$clock")"
+	e="$(awk -v n="$n" 'NR>n && /^private class InstantTimeMark/{c=1} c && /^}/{print NR; exit}' "$clock")"
+	sed -i.bak "${m},${e}d" "$clock"
+fi
 cd "$work/clr"
 export MSBUILDDISABLENODEREUSE=1
 dotnet build tests/datetime-smoke/datetime-smoke.ktproj -c Release -v m 2>&1 | tee build.log | grep -E ' error |bir2cir: |ilemit: ' | grep -vE 'collapse|lowered' | sort -u | cut -c1-600 | head -30 || true
