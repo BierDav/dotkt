@@ -38,6 +38,14 @@ private fun safeGenericMember(cell: ConditionalCell<Boolean>?): Boolean? = cell?
 private fun safeFirst(list: List<Int>?): Int? = list?.firstOrNull()
 private fun safePut(map: MutableMap<String, Int>?): Int? = map?.put("a", 9)
 private fun safeOnNullableValue(value: Int?): Int? = value?.let { conditionalId(it) }
+// The receiver itself is a nullable primitive, and the member is a real call rather than an inlined `let`.
+private fun <T> T.conditionalSelf(): T? = this
+private fun safeSelfInt(value: Int?): Int? = value?.conditionalSelf()
+private fun safeSelfLong(value: Long?): Long? = value?.conditionalSelf()
+private fun safeSelfDouble(value: Double?): Double? = value?.conditionalSelf()
+private fun safeSelfBoolean(value: Boolean?): Boolean? = value?.conditionalSelf()
+private fun safeSelfChar(value: Char?): Char? = value?.conditionalSelf()
+private fun safeSelfULong(value: ULong?): ULong? = value?.conditionalSelf()
 
 private fun safeChain(map: Map<String, Int>?): Int? = map?.get("a")?.let { left -> map?.get("b")?.let { left + it } }
 private fun safeAsAny(map: Map<String, Int>?): Any? = map?.get("a")
@@ -107,6 +115,23 @@ class NullableConditionalTests {
         assertEquals(5, safePut(mutableMapOf("a" to 5)))
         assertEquals(5, safeOnNullableValue(5))
         assertNull(safeOnNullableValue(null))
+    }
+
+    @TestAttribute
+    fun safeCallsOnNullablePrimitiveReceivers() {
+        assertEquals(5, safeSelfInt(5))
+        assertNull(safeSelfInt(null))
+        assertEquals(21474836480L, safeSelfLong(21474836480L))
+        assertNull(safeSelfLong(null))
+        assertEquals(1.25e100, safeSelfDouble(1.25e100))
+        assertNull(safeSelfDouble(null))
+        assertEquals(true, safeSelfBoolean(true))
+        assertEquals(false, safeSelfBoolean(false))
+        assertNull(safeSelfBoolean(null))
+        assertEquals('x', safeSelfChar('x'))
+        assertNull(safeSelfChar(null))
+        assertEquals(18446744073709551615uL, safeSelfULong(18446744073709551615uL))
+        assertNull(safeSelfULong(null))
     }
 
     @TestAttribute
