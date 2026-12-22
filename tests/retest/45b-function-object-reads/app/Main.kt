@@ -15,6 +15,7 @@ fun main() {
     check("equal maps", true) { mapOf<String, F>("a" to f) == mapOf<String, Any>("a" to f) }
     check(".NET list", 3) { val l = NetList<F>(); l.Add(f); l[0]("abc") }
     check(".NET dictionary", 3) { val d = Dictionary<String, F>(); d.Add("a", f); d["a"]("abc") }
+    check("control: .NET list, through a val of the function type", 3) { val g: F = f; val l = NetList<F>(); l.Add(g); l[0]("abc") }
     check("control: lambda", 3) { val l = NetList<F>(); l.Add { it.length }; l[0]("abc") }
     finish()
 }
