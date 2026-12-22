@@ -86,7 +86,7 @@ object ClrMetadataKlibFir2IrPhase : PipelinePhase<MetadataFrontendPipelineArtifa
 			visibilityConverter = ClrFir2IrVisibilityConverter,
 			kotlinBuiltIns = DefaultBuiltIns.Instance,
 			typeSystemContextProvider = ::IrTypeSystemContextImpl,
-			specialAnnotationsProvider = null,
+			createSpecialAnnotationsProvider = null,
 			extraActualDeclarationExtractorsInitializer = { emptyList() },
 		)
 		return ClrMetadataKlibFir2IrArtifact(input, fir2IrResult)

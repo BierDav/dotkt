@@ -35,13 +35,14 @@ import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.types.Variance
 import kotlin.test.Test
+import org.jetbrains.kotlin.ir.util.IrErrorModuleFragment
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class DeclarationIdentityTest {
-    private val pkg = IrExternalPackageFragmentImpl(IrExternalPackageFragmentSymbolImpl(), FqName("identitytest"))
+    private val pkg = IrExternalPackageFragmentImpl(IrExternalPackageFragmentSymbolImpl(), FqName("identitytest"), IrErrorModuleFragment)
 
     private fun owner(name: String, parent: IrDeclarationParent = pkg, inner: Boolean = false): IrClass =
         IrFactoryImpl.buildClass {
@@ -63,12 +64,12 @@ class DeclarationIdentityTest {
         val t = parameter(container, "T", 0)
         container.typeParameters = listOf(t)
         container.createThisReceiverParameter()
-        val kotlinPkg = IrExternalPackageFragmentImpl(IrExternalPackageFragmentSymbolImpl(), FqName("kotlin"))
+        val kotlinPkg = IrExternalPackageFragmentImpl(IrExternalPackageFragmentSymbolImpl(), FqName("kotlin"), IrErrorModuleFragment)
         val stringType = owner("String", kotlinPkg).symbol.typeWith()
         val unitType = owner("Unit", kotlinPkg).symbol.typeWith()
         fun carrier(name: String, first: String, second: String): IrAnnotationImpl {
             val annotationOwner = owner(name,
-                IrExternalPackageFragmentImpl(IrExternalPackageFragmentSymbolImpl(), FqName("kotlin.clr")))
+                IrExternalPackageFragmentImpl(IrExternalPackageFragmentSymbolImpl(), FqName("kotlin.clr"), IrErrorModuleFragment))
             annotationOwner.kind = ClassKind.ANNOTATION_CLASS
             val annotationType = annotationOwner.symbol.typeWith()
             val constructor = IrFactoryImpl.buildConstructor { returnType = annotationType }.apply {
@@ -114,7 +115,7 @@ class DeclarationIdentityTest {
             assertNotEquals(expected, own)
             assertEquals(own, source.declarationIdForPhysicalAllocation(declaration))
         }
-        val sourcePkg = IrExternalPackageFragmentImpl(IrExternalPackageFragmentSymbolImpl(), pkg.packageFqName)
+        val sourcePkg = IrExternalPackageFragmentImpl(IrExternalPackageFragmentSymbolImpl(), pkg.packageFqName, IrErrorModuleFragment)
         fun generatedOverride(name: String) = IrFactoryImpl.buildFun { this.name = method.name; returnType = stringType }.apply {
             parent = owner(name, sourcePkg).apply {
                 superTypes = listOf(container.symbol.typeWith(stringType))
@@ -225,7 +226,7 @@ class DeclarationIdentityTest {
         val property = IrFactoryImpl.buildProperty { name = Name.identifier("value"); isVar = true }
             .apply { parent = inner }
         val getter = property.addGetter { returnType = u.defaultType }
-        val unit = owner("Unit", IrExternalPackageFragmentImpl(IrExternalPackageFragmentSymbolImpl(), FqName("kotlin")))
+        val unit = owner("Unit", IrExternalPackageFragmentImpl(IrExternalPackageFragmentSymbolImpl(), FqName("kotlin"), IrErrorModuleFragment))
             .symbol.typeWith()
         val setter = property.addSetter { returnType = unit }.apply { addValueParameter("value", u.defaultType) }
         val local = IrFactoryImpl.buildFun { name = Name.identifier("local"); returnType = v.defaultType }

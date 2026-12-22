@@ -65,7 +65,7 @@ internal fun prepareClrNativeSessions(
             fragmentTables.beforeSourceSessions()
             factory.createSourceSession(moduleData, extensionRegistrars, configuration, kind, icData = null, init = configure)
         },
-        additionalProvidersForMetadataLibrarySessionsInHmppMode = { session, modules, scopes, libraries ->
+        additionalProvidersForMetadataLibrarySessionsInHmppMode = { session, modules, scopes, libraries, _, _ ->
             installClrPlatformDefaults(session)
             fragmentTables.record(session, modules, scopes, libraries)
             FirNativeSessionFactory.createAdditionalDependencyProviders(session, modules, scopes, libraries)

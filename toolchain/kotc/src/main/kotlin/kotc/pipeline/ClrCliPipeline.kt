@@ -42,6 +42,7 @@ import org.jetbrains.kotlin.fir.backend.Fir2IrExtensions
 import org.jetbrains.kotlin.fir.pipeline.Fir2IrActualizedResult
 import org.jetbrains.kotlin.fir.pipeline.convertToIrAndActualize
 import org.jetbrains.kotlin.ir.backend.js.lower.serialization.ir.JsManglerIr
+import org.jetbrains.kotlin.backend.jvm.JvmIrSpecialAnnotationSymbolProvider
 import org.jetbrains.kotlin.backend.jvm.JvmIrTypeSystemContext
 import org.jetbrains.kotlin.metadata.deserialization.BinaryVersion
 import org.jetbrains.kotlin.metadata.deserialization.MetadataVersion
@@ -122,6 +123,8 @@ object ClrMetadataConfigurationUpdater : ConfigurationUpdater<K2MetadataCompiler
  * Keep the underlying customized-feature and pre-release state intact: exposing the CLR capability through the
  * ordinary `-XXLanguage` channel would incorrectly diagnose every compilation as manually opting into a preview.
  */
+private val clrPlatformFeatures = setOf(LanguageFeature.CompanionBlocks, LanguageFeature.CompanionExtensions)
+
 private class ClrPlatformLanguageVersionSettings(
 	private val delegate: LanguageVersionSettings,
 ) : LanguageVersionSettings by delegate {
@@ -137,11 +140,11 @@ private class ClrPlatformLanguageVersionSettings(
 		if (flag == AnalysisFlags.optIn) optIns as T else delegate.getFlag(flag)
 
 	override fun getFeatureSupport(feature: LanguageFeature): LanguageFeature.State =
-		if (feature == LanguageFeature.CompanionBlocksAndExtensions) LanguageFeature.State.ENABLED
+		if (feature in clrPlatformFeatures) LanguageFeature.State.ENABLED
 		else delegate.getFeatureSupport(feature)
 
 	override fun supportsFeature(feature: LanguageFeature): Boolean =
-		feature == LanguageFeature.CompanionBlocksAndExtensions || delegate.supportsFeature(feature)
+		feature in clrPlatformFeatures || delegate.supportsFeature(feature)
 }
 
 class ClrFir2IrPipelineArtifact internal constructor(
@@ -179,7 +182,7 @@ class ClrCommonFir2IrPipelinePhase(private val publishDeclarations: Boolean) :
 			// a plain `T?` indistinguishable from a genuine user `Int?`, so a dll2klib-projected `[MaybeNull]` value-type
 			// getter (`ThreadLocal<Int>.Value`) would serialize as `nullable(kotlin.Int)` → bir2cir `Nullable<Int32>`
 			// instead of the correct bare `int32` (#8). BirEmitterTypes reads the marker to emit `{t:oblivious}`.
-			specialAnnotationsProvider = org.jetbrains.kotlin.backend.jvm.JvmIrSpecialAnnotationSymbolProvider,
+			createSpecialAnnotationsProvider = ::JvmIrSpecialAnnotationSymbolProvider,
 			extraActualDeclarationExtractorsInitializer = { emptyList() },
 		)
 		kotc.frontend.ClrStaticOwners.convertTypes { type ->
