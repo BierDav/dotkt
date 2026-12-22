@@ -6,10 +6,10 @@
     <WarningsAsErrors>$(WarningsAsErrors);NU1605;NU1608</WarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="DotKtX.AtomicFU" Version="@atomicfu@" />
-    <PackageReference Include="DotKtX.Coroutines" Version="@coroutines@" />
-    <PackageReference Include="DotKtX.AndroidX.Collection" Version="@compose@" />
-    <PackageReference Include="DotKtX.AndroidX.Compose.Runtime" Version="@compose@" />
-    <PackageReference Include="DotKtX.Serialization.Json" Version="@serialization@" />
+    <PackageReference Include="DotKtX.AtomicFU" Version="0.9.22-bierdav.6" />
+    <PackageReference Include="DotKtX.Coroutines" Version="0.9.20-bierdav.6" />
+    <PackageReference Include="DotKtX.AndroidX.Collection" Version="0.1.7-bierdav.6" />
+    <PackageReference Include="DotKtX.AndroidX.Compose.Runtime" Version="0.1.7-bierdav.6" />
+    <PackageReference Include="DotKtX.Serialization.Json" Version="0.1.1-bierdav.6" />
   </ItemGroup>
 </Project>
