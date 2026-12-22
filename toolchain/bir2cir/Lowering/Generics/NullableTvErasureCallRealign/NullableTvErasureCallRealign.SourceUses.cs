@@ -88,16 +88,12 @@ static partial class NullableTvErasureCallRealign
         return context;
     }
 
-    // A suspend lambda is a callable of its own: `return` takes the lambda's result type, and no local is shared
-    // with the enclosing method. A read of a captured value states its own type.
+    // A suspend lambda is a callable of its own: no local is shared with the enclosing method (a read of a captured
+    // value states its own type), and `return` hands an object to the coroutine, whatever the lambda's result type.
     static Ctx SourceUseContext(BirNewSuspendLambda lambda, Ctx enclosing)
     {
-        // Only a dense lambda has type variables of its own. Any other names those of the enclosing frame.
-        var dense = lambda.TypeFrame.OrDefault() == "dense";
-        var context = new Ctx { Idx = enclosing.Idx, Ret = lambda.SuspendRet.OrDefault(),
-            OwnerNullableFrame = enclosing.OwnerNullableFrame, MethodNullableFrame = enclosing.MethodNullableFrame,
-            Enclosing = dense ? enclosing : enclosing.Enclosing,
-            EnclosingArguments = dense ? lambda.TypeArgs.OrDefault() : enclosing.EnclosingArguments };
+        var context = new Ctx { Idx = enclosing.Idx, Ret = new TypeNode.Nullable(new TypeNode.Fqn("kotlin.Any")),
+            OwnerNullableFrame = enclosing.OwnerNullableFrame, MethodNullableFrame = enclosing.MethodNullableFrame };
         foreach (var parameter in lambda.Params.OrEmpty())
             if (parameter.Name.HasValue && parameter.Type.HasValue) context.Env[parameter.Name.Value] = parameter.Type.Value;
         return context;
