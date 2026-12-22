@@ -254,18 +254,18 @@ static partial class ForeignStarProjectionBinding
     // with different types, lowering numbers its temporaries per file or per function, and inlined bodies bring
     // the names of the module that produced them. `owner` is the node whose statements include the declaration;
     // `inherited` is the view of the local that initializes this one, if a local does.
-    internal static TypeNode.Fqn DeclaredClosedView(BirVariable variable, BirGraphValue owner,
+    internal static TypeNode.Fqn DeclaredClosedView(BirVariable variable, BirGraphValue owner, SourceGraphRewrite.LocalWrites writes,
         Func<string, TypeNode.Fqn> inherited, ReferenceMetadataIndex refs)
         => refs != null && variable.Init.HasValue && TryForeignStarOwner(variable.Type.OrDefault(), refs, out var star, out _)
             && ExactClosedView(star, BirNodeType.Of(variable.Init.Value as BirGraphNode),
                 variable.Init.Value is BirLocal { Name.HasValue: true } local ? inherited(local.Name.Value) : null, refs) is { } exact
-            && !SourceGraphRewrite.Reassigns(owner, variable) ? exact : null;
+            && !writes.Assigns(variable, owner) ? exact : null;
 
     // The closed views that the statement after `node` can read. Ask before rewriting the authored initializer.
     internal static ImmutableDictionary<string, TypeNode.Fqn> ClosedViewsAfter(BirGraphValue node, BirGraphValue owner,
-        ImmutableDictionary<string, TypeNode.Fqn> views, ReferenceMetadataIndex refs)
+        SourceGraphRewrite.LocalWrites writes, ImmutableDictionary<string, TypeNode.Fqn> views, ReferenceMetadataIndex refs)
         => node is not BirVariable { Name.HasValue: true } variable ? views
-            : DeclaredClosedView(variable, owner, name => views.GetValueOrDefault(name), refs) is { } view
+            : DeclaredClosedView(variable, owner, writes, name => views.GetValueOrDefault(name), refs) is { } view
                 ? views.SetItem(variable.Name.Value, view) : views.Remove(variable.Name.Value);
 
     // Substitute only a DIRECT readable owner slot. If a projected slot occurs inside another reified construction,

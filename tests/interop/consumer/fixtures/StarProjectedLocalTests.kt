@@ -5,6 +5,13 @@ import MutableListInterop.RawMutableList
 import NUnit.Framework.TestAttribute
 import NUnit.Framework.Legacy.ClassicAssert.AreEqual as assertEquals
 import System.Collections.Generic.List as NetList
+import kotlin.clr.ClrRef
+import kotlin.clr.byref
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.startCoroutine
+import kotlin.coroutines.suspendCoroutine
 
 private inline fun <T> genericFirst(items: NetList<T>, crossinline prefix: () -> String): () -> String = {
     val view: NetList<*> = items
@@ -33,7 +40,121 @@ private fun <T> removeFirst(input: MutableList<T>, removed: Any? = run {
     star.removeAt(0)
 }): Any? = removed
 
+// `other` is not a generic list. Reading `items` through the view of `first` would throw.
+private fun assignedInLambda(first: MutableList<Int>, other: MutableList<*>): Any? {
+    var items: MutableList<*> = first
+    val change = { items = other }
+    change()
+    return items[0]
+}
+
+private fun assignedInInlinedLambda(first: MutableList<Int>, other: MutableList<*>): Any? {
+    var items: MutableList<*> = first
+    run { items = other }
+    return items[0]
+}
+
+private fun assignedInLocalFunction(first: MutableList<Int>, other: MutableList<*>): Any? {
+    var items: MutableList<*> = first
+    fun change() { items = other }
+    change()
+    return items[0]
+}
+
+private fun removedAfterLocalFunction(first: MutableList<Int>, other: MutableList<*>): Any? {
+    var items: MutableList<*> = first
+    fun change() { items = other }
+    change()
+    return items.removeAt(0)
+}
+
+private fun assignedInObject(first: MutableList<Int>, other: MutableList<*>): Any? {
+    var items: MutableList<*> = first
+    val change = object : () -> Unit { override fun invoke() { items = other } }
+    change()
+    return items[0]
+}
+
+private fun assignedInLoop(first: MutableList<Int>, other: MutableList<*>): Any? {
+    var items: MutableList<*> = first
+    for (step in 0..1) if (step == 1) items = other
+    return items[0]
+}
+
+private fun assignedInTry(first: MutableList<Int>, other: MutableList<*>): Any? {
+    var items: MutableList<*> = first
+    try { items = other } finally { }
+    return items[0]
+}
+
+private fun assignedInCatch(first: MutableList<Int>, other: MutableList<*>): Any? {
+    var items: MutableList<*> = first
+    try { error("expected") } catch (expected: IllegalStateException) { items = other }
+    return items[0]
+}
+
+private fun assignedInFinally(first: MutableList<Int>, other: MutableList<*>): Any? {
+    var items: MutableList<*> = first
+    try { } finally { items = other }
+    return items[0]
+}
+
+private fun assign(target: ClrRef<MutableList<*>>, value: MutableList<*>) { target.value = value }
+
+private fun assignedByReference(first: MutableList<Int>, other: MutableList<*>): Any? {
+    var items: MutableList<*> = first
+    assign(byref<MutableList<*>>(items), other)
+    return items[0]
+}
+
+private suspend fun assignedAroundSuspension(first: MutableList<Int>, other: MutableList<*>, pause: suspend () -> Unit): String {
+    var items: MutableList<*> = first
+    val before = items[0]
+    pause()
+    for (step in 0..1) { if (step == 1) items = other; pause() }
+    return "" + before + items[0]
+}
+
 class StarProjectedLocalTests {
+    private fun rawList(): MutableList<*> = (RawMutableList() as Any) as MutableList<*>
+
+    @TestAttribute
+    fun localAssignedInNestedCodeHasNoFixedView() {
+        assertEquals(7, assignedInLambda(mutableListOf(8), rawList()))
+        assertEquals(7, assignedInInlinedLambda(mutableListOf(8), rawList()))
+        assertEquals(7, assignedInObject(mutableListOf(8), rawList()))
+    }
+
+    @TestAttribute
+    fun localAssignedInALoopOrTryHasNoFixedView() {
+        assertEquals(7, assignedInLoop(mutableListOf(8), rawList()))
+        assertEquals(7, assignedInTry(mutableListOf(8), rawList()))
+        assertEquals(7, assignedInCatch(mutableListOf(8), rawList()))
+        assertEquals(7, assignedInFinally(mutableListOf(8), rawList()))
+    }
+
+    @TestAttribute
+    fun localAssignedByACalleeHasNoFixedView() {
+        assertEquals(7, assignedInLocalFunction(mutableListOf(8), rawList()))
+        assertEquals("a", removedAfterLocalFunction(mutableListOf(8), mutableListOf("a", "b")))
+        assertEquals(7, assignedByReference(mutableListOf(8), rawList()))
+    }
+
+    @TestAttribute
+    fun localAssignedInASuspendBodyHasNoFixedView() {
+        var paused: Continuation<Unit>? = null
+        var result: String? = null
+        val body: suspend () -> String = {
+            assignedAroundSuspension(mutableListOf(8), rawList()) { suspendCoroutine<Unit> { paused = it } }
+        }
+        body.startCoroutine(object : Continuation<String> {
+            override val context = EmptyCoroutineContext
+            override fun resumeWith(outcome: Result<String>) { result = outcome.getOrThrow() }
+        })
+        repeat(3) { paused!!.resume(Unit) }
+        assertEquals("87", result)
+    }
+
     @TestAttribute
     fun eachInlinedCopyReadsItsOwnClosedView() {
         val dual = Factory.DualRead()
