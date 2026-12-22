@@ -16,8 +16,8 @@ if not packages:
 if gh("release", "view", TAG, "-R", REPO, check=False).returncode:
     gh("release", "create", TAG, "-R", REPO, "--prerelease", "--target", os.environ["GITHUB_SHA"],
        "--title", "Temporary patched DotKt packages",
-       "--notes", "DotKt 0.9.41 with fixes that are not released upstream yet, and the DotKtX libraries rebuilt "
-       "with it. Unofficial and temporary. Guide: eng/patched/README.md on branch clr/patched-0.9.41.")
+       "--notes", "DotKt with fixes that are not released upstream yet, and the DotKtX libraries rebuilt "
+       "with it. Unofficial and temporary. Guide: eng/patched/README.md at the tag of each build, patched-<version>.")
 assets = json.loads(gh("release", "view", TAG, "-R", REPO, "--json", "assets").stdout)["assets"]
 published = {asset["name"]: asset.get("digest") for asset in assets}
 for package in packages:

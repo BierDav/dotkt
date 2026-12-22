@@ -34,7 +34,7 @@ env:
 
 on:
   push:
-    branches: [ main, clr/patched-0.9.41 ]
+    branches: [ main, 'clr/patched-[0-9]*' ]
   pull_request:
   workflow_dispatch:
 
@@ -330,13 +330,13 @@ jobs:
   # The libraries build beside the gate. Nothing is published unless the gate succeeded.
   patched_atomicfu:
     needs: prerequisites
-    if: github.ref == 'refs/heads/clr/patched-0.9.41'
+    if: startsWith(github.ref, 'refs/heads/clr/patched-')
     uses: ./.github/workflows/patched-library.yml
     with: { library: atomicfu }
 
   patched_serialization:
     needs: prerequisites
-    if: github.ref == 'refs/heads/clr/patched-0.9.41'
+    if: startsWith(github.ref, 'refs/heads/clr/patched-')
     uses: ./.github/workflows/patched-library.yml
     with: { library: serialization }
 
@@ -356,7 +356,7 @@ jobs:
 
   patched_publish_sdk:
     needs: verify
-    if: github.ref == 'refs/heads/clr/patched-0.9.41'
+    if: startsWith(github.ref, 'refs/heads/clr/patched-')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: { contents: write }

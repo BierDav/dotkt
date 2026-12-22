@@ -1,7 +1,7 @@
 Decisions for build.py: a conflict as `git merge-file --diff3` prints it, then the text to use, up to the line of
-percent signs.
+percent signs. A note before them goes into the merge commit.
 
-projected-view-cache restructured these reads around a cached selection; function-value-conversion turns the delegate
+Note: projected-view-cache restructured these reads around a cached selection; function-value-conversion turns the delegate
 that they return back into the Kotlin function object. Both apply: a cached read must return the function object too.
 
 <<<<<<< ours

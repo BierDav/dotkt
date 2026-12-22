@@ -19,7 +19,7 @@ jobs:
         with: { path: dotkt, sparse-checkout: eng/patched }
       - id: source
         run: |
-          commit=$(awk -v name='${{ inputs.library }}' '$1 == name { print $2 }' dotkt/eng/patched/libraries.txt)
+          commit=$(awk -v name='${{ inputs.library }}' '$1 == name { print $3 }' dotkt/eng/patched/libraries.txt)
           test -n "$commit"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
