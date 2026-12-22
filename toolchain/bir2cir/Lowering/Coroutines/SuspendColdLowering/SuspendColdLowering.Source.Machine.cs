@@ -159,8 +159,11 @@ static partial class SuspendColdLowering
                 if (reference.DeclaringType.HasValue) reference.DeclaringType = Rebind(reference.DeclaringType.Value);
                 return;
             }
-            if (node is BirNewSuspendLambda { _suspendDeclarationTypeArgs.HasValue: true } lambda)
+            if (node is BirNewSuspendLambda lambda
+                && (lambda._suspendDeclarationTypeArgs.HasValue || lambda.TypeFrame.OrDefault() == "dense"))
             {
+                // The declaration keeps its own frame; only the construction moves.
+                if (!lambda._suspendDeclarationTypeArgs.HasValue) lambda._suspendDeclarationTypeArgs = lambda.TypeArgs;
                 if (lambda.TypeArgs.HasValue) lambda.TypeArgs = lambda.TypeArgs.Value.Select(Rebind).ToArray();
                 foreach (var value in lambda.CapValues.OrEmpty()) if (value != null) RebindMethodTypeVariablesToSm((BirGraphValue)value, ownerArity);
                 if (lambda.FuncType.HasValue) lambda.FuncType = Rebind(lambda.FuncType.Value);
