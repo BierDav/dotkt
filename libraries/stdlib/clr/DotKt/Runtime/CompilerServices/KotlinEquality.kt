@@ -217,40 +217,47 @@ private fun mapStructuralEquals(left: Any, leftView: StarProjectionType, right: 
         while (entries.MoveNext()) {
             val entry = currentEntry.current()!!
             val access = equalityEntryAccess(entry.starProjectionRuntimeType())
-            val key = kotlinFunctionSlot(mapEntryPart(access.key, entry, equalityNoArguments), keyType)
+            val original = mapEntryPart(access.key, entry, equalityNoArguments)
+            val key = kotlinFunctionSlot(original, keyType)
             if (key === null) {
                 if (!starProjectionTypeAcceptsNull(keyType)) return false
                 // A nullable CLR key slot does not promise native null-key lookup.
                 // Inspect the selected public entry contract for this one value;
                 // authored Kotlin maps keep their own lookup/override semantics.
                 if (left !is KotlinMapDefaultSlots) {
-                    val enumerateOwn = projectedFamilyEnumeratorMethod(leftView)
-                    val own = openEqualityEnumerator(left, enumerateOwn)
-                    var found = false
-                    try {
-                        val currentOwn = projectedEnumeratorCurrent(own, enumerateOwn)
-                        while (own.MoveNext()) {
-                            val candidate = currentOwn.current()!!
-                            val candidateAccess = equalityEntryAccess(candidate.starProjectionRuntimeType())
-                            if (invokeEquality(candidateAccess.key, candidate, equalityNoArguments) === null) {
-                                if (!kotlinEquals(mapEntryPart(candidateAccess.value, candidate, equalityNoArguments),
-                                        mapEntryPart(access.value, entry, equalityNoArguments))) return false
-                                found = true
-                                break
-                            }
-                        }
-                    } finally { disposeEnumerator(own) }
-                    if (!found) return false
+                    if (!mapHoldsEntry(left, leftView, null, mapEntryPart(access.value, entry, equalityNoArguments))) return false
                     continue
                 }
             } else if (!keyType.isAssignableFrom(key.starProjectionRuntimeType())) return false
             val arguments = arrayOf(key)
-            if (!(invokeEquality(contains, left, arguments) as Boolean)) return false
+            if (!(invokeEquality(contains, left, arguments) as Boolean)) {
+                // A native map compares function views by identity, while the hash
+                // code and the opposite comparison use the objects behind them.
+                if (key === original || left is KotlinMapDefaultSlots || !mapHoldsEntry(left, leftView, original,
+                        mapEntryPart(access.value, entry, equalityNoArguments))) return false
+                continue
+            }
             if (!kotlinEquals(mapEntryPart(get, left, arguments),
                     mapEntryPart(access.value, entry, equalityNoArguments))) return false
         }
         return true
     } finally { disposeEnumerator(entries) }
+}
+
+/** Finds an entry through the map's public entry contract where its native lookup cannot answer. */
+private fun mapHoldsEntry(map: Any, view: StarProjectionType, key: Any?, value: Any?): Boolean {
+    val enumerate = projectedFamilyEnumeratorMethod(view)
+    val own = openEqualityEnumerator(map, enumerate)
+    try {
+        val current = projectedEnumeratorCurrent(own, enumerate)
+        while (own.MoveNext()) {
+            val candidate = current.current()!!
+            val access = equalityEntryAccess(candidate.starProjectionRuntimeType())
+            if (kotlinEquals(mapEntryPart(access.key, candidate, equalityNoArguments), key))
+                return kotlinEquals(mapEntryPart(access.value, candidate, equalityNoArguments), value)
+        }
+        return false
+    } finally { disposeEnumerator(own) }
 }
 
 // Real emitted stdlib implementations call this from their virtual equals slot.

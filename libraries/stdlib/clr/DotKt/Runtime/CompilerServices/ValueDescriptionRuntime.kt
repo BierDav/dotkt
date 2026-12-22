@@ -190,7 +190,7 @@ private class DescriptionContext {
     }
 
     fun render(input: Any?, preferredView: Any? = null, family: Int = -1): String {
-        val value = invariantTextOperand(input) ?: return "null"
+        val value = invariantTextOperand(kotlinFunctionObject(input)) ?: return "null"
         if (value is String) return value
         var activeMap = false
         if (active?.TryGetValue(value, byref(activeMap)) == true) return cycle(activeMap)
