@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using roundtrip.inheritedabstractcollections;
 
@@ -92,11 +93,12 @@ static class ListGetDispatchChecks
         Same(original, CheckNativeClassSlot(original));
         CheckKotlinAliasClassSlot(37);
         CheckKotlinAliasClassSlot<object>(37);
-        CheckDynamicViews();
+        if (!RuntimeFeature.IsDynamicCodeSupported) CheckDynamicViews();
     }
 
     // Two objects of one type implement the raw list differently. The read-only view reads only the first one and the
     // mutable view only the second one, because NativeAOT can reuse the first target within one calling method.
+    // NativeAOT only: on the JIT both views share one reflection invoke stub, which reuses a target in the same way.
     static void CheckDynamicViews()
     {
         var first = new DynamicList(typeof(DynamicList.IFirst));
