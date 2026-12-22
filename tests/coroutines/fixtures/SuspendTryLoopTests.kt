@@ -6,7 +6,11 @@ import NUnit.Framework.Legacy.ClassicAssert.AreEqual as assertEquals
 import System.OperationCanceledException
 import System.Threading.CancellationToken
 import System.Threading.Tasks.Task
+import dotkt.support.SuspendOperandCrossModuleBox
 import dotkt.support.blockOn
+import dotkt.support.suspendOperandCrossModuleAdd
+import dotkt.support.suspendOperandCrossModuleFirst
+import dotkt.support.suspendOperandCrossModuleRelay
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlin.coroutines.resume
@@ -68,6 +72,30 @@ private suspend fun <T> tryLoopGeneric(source: TryLoopSource, values: List<T>): 
         try { out.add(source.select(values)) } finally { }
     }
     return out
+}
+
+private class TryLoopResource(private val out: MutableList<Any?>) : AutoCloseable {
+    override fun close() { out.add("closed") }
+}
+
+private class TryLoopLock(private val source: TryLoopSource, private val out: MutableList<Any?>) {
+    private var held = false
+
+    suspend fun lock() {
+        source.next()
+        check(!held)
+        held = true
+    }
+
+    fun unlock() {
+        held = false
+        out.add("unlocked")
+    }
+}
+
+private suspend inline fun <T> TryLoopLock.withLock(action: () -> T): T {
+    lock()
+    return try { action() } finally { unlock() }
 }
 
 class SuspendTryLoopTests {
@@ -243,6 +271,57 @@ class SuspendTryLoopTests {
                 try { Task.Delay(1000, CancellationToken(true)).await() } catch (_: OperationCanceledException) { cancelled++ }
             }
             assertEquals(3, cancelled)
+        }
+    }
+
+    @TestAttribute
+    fun sequenceBuildersYieldAgain() {
+        val out = mutableListOf<Any?>()
+        val numbers = sequence {
+            for (index in 0 until 3) {
+                try { yield(index) } finally { out.add("f") }
+            }
+            for (index in 3 until 5) {
+                try { yield(index); yieldAll(listOf(index * 10, index * 11)) } finally { out.add("f") }
+            }
+        }
+        for (number in numbers) out.add(number)
+        assertEquals("0,f,1,f,2,f,3,30,33,f,4,40,44,f", out.joinToString(","))
+
+        val values = iterator {
+            for (index in 0 until 3) {
+                try {
+                    yield(index)
+                    if (index == 1) throw IllegalStateException("stop")
+                } catch (_: IllegalStateException) { yield(-1) }
+            }
+        }
+        assertEquals("0,1,-1,2", values.asSequence().joinToString(","))
+    }
+
+    @TestAttribute
+    fun resourceAndLockHelpersCallAgain() {
+        forBothCallees("closed,0,closed,1,closed,2 calls=3") { source, out ->
+            repeat(3) { out.add(TryLoopResource(out).use { source.next() }) }
+        }
+        // Each round calls once to take the lock and once while it is held.
+        forBothCallees("unlocked,1,unlocked,3,unlocked,5 calls=6") { source, out ->
+            val lock = TryLoopLock(source, out)
+            repeat(3) { out.add(lock.withLock { source.next() }) }
+        }
+    }
+
+    @TestAttribute
+    fun calleeFromAnotherAssemblyCallsAgain() {
+        blockOn {
+            val out = mutableListOf<Any?>()
+            val box = SuspendOperandCrossModuleBox(100)
+            for (index in 0 until 3) try { out.add(suspendOperandCrossModuleRelay(index)) } finally { }
+            for (index in 0 until 3) try { out.add(suspendOperandCrossModuleAdd(index, 10)) } finally { }
+            for (index in 0 until 3) try { out.add(suspendOperandCrossModuleFirst("s$index", 0)) } finally { }
+            for (index in 0 until 3) try { out.add(box.add(index, 20)) } finally { }
+            for (index in 0 until 3) try { out.add(box.first(index.toLong(), 0)) } finally { }
+            assertEquals("0,1,2,10,11,12,s0,s1,s2,120,121,122,0,1,2", out.joinToString(","))
         }
     }
 }
