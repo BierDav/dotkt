@@ -1537,7 +1537,7 @@ which is every construction whose mapped-away argument is a literal, so the `Has
 Because this producer runs after `TypedCallEvalLowering.Apply`, the block it mints is not folded by that earlier
 source-plan normalization and may nest inside another block's `result`. Consumers recurse, so nesting is tolerated rather
 than normalized here. At final CIR admission, after suspend lowering and physical value coercions,
-`TypedPhysicalOperandNormalization` gives returns, loop transfers and protected-region entries
+`TypedPhysicalOperandNormalization` gives returns, loop transfers, stack allocations and protected-region entries
 inside ordered operands an empty physical evaluation stack. It materializes each hazardous operand as a whole,
 snapshots preceding values in order, and keeps conditional/loop prefixes at their guarded or repeated evaluation
 site. Managed-reference argument locations and native value receivers retain storage identity rather than becoming
