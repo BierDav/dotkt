@@ -185,6 +185,9 @@ private fun openEqualityEnumerator(value: Any, enumerate: StarProjectionMethod):
 
 private val equalityNoArguments = emptyArray<Any?>()
 
+private fun mapEntryValue(method: StarProjectionMethod, receiver: Any, arguments: Array<Any?>): Any? =
+    kotlinFunctionObject(invokeEquality(method, receiver, arguments))
+
 private fun invokeEquality(method: StarProjectionMethod, receiver: Any, arguments: Array<Any?>): Any? = try {
     method.invoke(receiver, arguments)
 } catch (failure: StarProjectionInvocationException) {
@@ -229,8 +232,8 @@ private fun mapStructuralEquals(left: Any, leftView: StarProjectionType, right: 
                             val candidate = currentOwn.current()!!
                             val candidateAccess = equalityEntryAccess(candidate.starProjectionRuntimeType())
                             if (invokeEquality(candidateAccess.key, candidate, equalityNoArguments) === null) {
-                                if (!kotlinEquals(invokeEquality(candidateAccess.value, candidate, equalityNoArguments),
-                                        invokeEquality(access.value, entry, equalityNoArguments))) return false
+                                if (!kotlinEquals(mapEntryValue(candidateAccess.value, candidate, equalityNoArguments),
+                                        mapEntryValue(access.value, entry, equalityNoArguments))) return false
                                 found = true
                                 break
                             }
@@ -242,8 +245,8 @@ private fun mapStructuralEquals(left: Any, leftView: StarProjectionType, right: 
             } else if (!keyType.isAssignableFrom(key.starProjectionRuntimeType())) return false
             val arguments = arrayOf(key)
             if (!(invokeEquality(contains, left, arguments) as Boolean)) return false
-            if (!kotlinEquals(invokeEquality(get, left, arguments),
-                    invokeEquality(access.value, entry, equalityNoArguments))) return false
+            if (!kotlinEquals(mapEntryValue(get, left, arguments),
+                    mapEntryValue(access.value, entry, equalityNoArguments))) return false
         }
         return true
     } finally { disposeEnumerator(entries) }
