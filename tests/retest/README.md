@@ -71,6 +71,8 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 47 | A local is taken for another one with the same generated name: build error | 47 | not run | **broken** | MAIN |
 | 48 | `size`, `isEmpty()` and `[i]` through `List<T>` use reflection on every call: about 900 bytes | 48 | not run | **broken** | MAIN |
 | 49 | Default argument of a generic function that reads a star-projected list by index: kotc stops | 49 | not run | **broken** | MAIN |
+| 50 | A star-projected local of a .NET list with two list types or none, initialized by a cast, captured, or assigned in a local function | 50 | not run | **broken** | MAIN |
+| 51 | An index or `contains` argument on a `List` with an early return, a condition or `try`: `list[i ?: return null]`; build error | 51a–51d, 51f; controls 51e, 51g, 51h | not run | **broken** | MAIN |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** |
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
@@ -265,6 +267,10 @@ the next builds. The same for 42 with an early exit in a suspend function; the o
 43. `bir2cir: SAM conversion has no projected CLR delegate target or operand`. A function that is not nullable works.
 44. `InvalidCastException: Func -> kotlin.Function$star`, also for a lambda and a value that is not nullable. *Workaround:* `Any`.
 49. `IllegalStateException: Captured Type does not have a classifier` in kotc. *Code (from the trace, by the reviewer of BierDav/dotkt#13):* `BirEmitterCallPlan.kt:176`.
+50. `Ambiguous projected view System.Collections.Generic.IList`1`, or an `InvalidCastException` when a local function assigns the
+    variable. Ordinary Kotlin lists are right in every shape.
+51. The error and probably the cause of 25: `unscoped CIR type 'System.Type'`. A `MutableList`, a map key and an ordinary call work.
+    *Workaround:* put the index in a `val` first.
 
 **Patched build 5** (0.9.42-bierdav.5) against 0.9.41, Linux x64 and macOS arm64, measured with the packages of each fix alone:
 
@@ -281,7 +287,7 @@ the next builds. The same for 42 with an early exit in a suspend function; the o
 | 47 | #13 |
 | 48 | #10 |
 
-Worse: 41 (#13, fixed in 57a4fadee) and 42 with an early exit (#8). All other entries are unchanged. NativeAOT collections: exactly the
+Worse: 41 (#13, fixed in 57a4fadee) and 42 with an early exit (#8). All other entries are unchanged, also 43, 44, 49, 50 and 51. NativeAOT collections: exactly the
 same cases fail as with 0.9.41.
 
 By design: `r is String` is true for a `StringBuilder` that went through a `CharSequence`, because that takes a snapshot as a
