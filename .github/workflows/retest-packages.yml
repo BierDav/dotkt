@@ -16,14 +16,14 @@ on:
     inputs:
       packages:
         description: What to compare with 0.9.41, see tests/retest/all.sh (build:<n>, run:<verify run id>, a version)
-        default: build:5
+        default: build:5 build:6
       only:
         description: Regex on the names of the entries (empty = all)
         default: ''
 
 env:
   GH_TOKEN: ${{ github.token }}
-  PACKAGES: ${{ inputs.packages || 'build:5' }}
+  PACKAGES: ${{ inputs.packages || 'build:5 build:6' }}
 
 jobs:
   table:
@@ -79,7 +79,7 @@ jobs:
       - name: The programs from the issue drafts, exactly as they are
         shell: bash
         run: |
-          feed="$(tests/retest/all.sh --feed "${PACKAGES%% *}")"
+          feed="$(tests/retest/all.sh --feed "${PACKAGES##* }")"
           tests/retest/issues.sh main "$feed" | tee issues.txt
       - uses: actions/upload-artifact@v4
         if: always()
