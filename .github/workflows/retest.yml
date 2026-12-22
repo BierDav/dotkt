@@ -17,6 +17,9 @@ on:
       upstream_ref:
         description: tmyt/dotkt ref to pack
         default: main
+      only:
+        description: Regex on the names of the entries (empty = all, with the issue programs, real libraries and NativeAOT)
+        default: ''
 
 concurrency:
   group: retest-${{ github.ref }}
@@ -35,8 +38,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: list
+        env: { ONLY: '${{ inputs.only }}' }
         run: |
-          echo "repros=$(ls tests/retest | grep -E '^[0-9]' | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+          echo "repros=$(ls tests/retest | grep -E '^[0-9]' | grep -E "${ONLY:-.}" | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
           echo "upstream=$(git ls-remote https://github.com/tmyt/dotkt "refs/heads/$UPSTREAM_REF" | cut -f1)" >> "$GITHUB_OUTPUT"
 
   released:
@@ -64,6 +68,7 @@ jobs:
             build/retest/*/*/*.log
 
   real:
+    if: ${{ !inputs.only }}
     name: real / ${{ matrix.code }} / ${{ matrix.sdk }}
     needs: list
     runs-on: ubuntu-latest
@@ -150,6 +155,7 @@ jobs:
             build/retest/*/*/*.log
 
   issues:
+    if: ${{ !inputs.only }}
     # The programs in tests/retest/issues, built and run exactly as they are, without the check helpers.
     name: issues / ${{ matrix.sdk }}
     needs: [ list, pack-main ]
@@ -173,6 +179,7 @@ jobs:
         with: { name: 'issues-${{ matrix.sdk }}', path: issues.txt }
 
   aot:
+    if: ${{ !inputs.only }}
     name: aot / ${{ matrix.sdk }} / ilc ${{ matrix.ilc }} / ${{ matrix.rid }}
     needs: [ list, pack-main ]
     runs-on: ${{ matrix.rid == 'linux-x64' && 'ubuntu-latest' || 'macos-15' }}
