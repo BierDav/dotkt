@@ -1,5 +1,5 @@
 {
   "msbuild-sdks": {
-    "DotKt.Sdk": "@sdk@"
+    "DotKt.Sdk": "0.9.42-bierdav.5"
   }
 }
