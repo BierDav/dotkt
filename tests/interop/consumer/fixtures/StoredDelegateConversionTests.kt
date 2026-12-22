@@ -177,6 +177,34 @@ class StoredDelegateConversionTests {
         check(task.Task.Result(1) == 2)
     }
 
+    private fun <K, V> firstKey(map: Map<K, V>): K = map.keys.first()
+    private fun <K, V> replace(map: MutableMap<K, V>, key: K, value: V): V? = map.put(key, value)
+
+    @TestAttribute
+    fun nativeDictionariesReadFunctionObjectsBack() {
+        val successor = Successor()
+        val function: (Int) -> Int = successor
+        val values = System.Collections.Generic.Dictionary<String, (Int) -> Int>()
+        values.Add("a", successor)
+        val star: Map<*, *> = values as Map<*, *>
+        check(star["a"] === successor && star.values.first() === successor && star.entries.first().value === successor)
+        check(star.containsValue(successor))
+        val keys = System.Collections.Generic.Dictionary<(Int) -> Int, Int>() as MutableMap<(Int) -> Int, Int>
+        keys[function] = 1
+        val starKeys: Map<*, *> = keys
+        check(starKeys.keys.first() === successor && starKeys.entries.first().key === successor && starKeys[successor] == 1)
+        check(firstKey(keys)(1) == 2)
+        // Equal maps have equal hash codes, whether a side stores the object or its delegate.
+        val objects = System.Collections.Generic.Dictionary<String, Any>()
+        objects.Add("a", successor)
+        val plain: Map<*, *> = objects as Map<*, *>
+        check(star == plain && plain == star && star.hashCode() == plain.hashCode() && hashMapOf(star to 7)[plain] == 7)
+        val plainKeys: Map<*, *> = mapOf<Any, Int>(successor to 1)
+        check(starKeys == plainKeys && plainKeys == starKeys && starKeys.hashCode() == plainKeys.hashCode())
+        val previous = replace(values as MutableMap<String, (Int) -> Int>, "a") { it + 2 }
+        check((previous as Any?) === successor && previous!!(1) == 2 && values["a"](1) == 3)
+    }
+
     @TestAttribute
     fun explicitDelegateCastDoesNotConvertAFunctionObject() {
         val value: Any = Successor()
