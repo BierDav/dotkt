@@ -377,6 +377,7 @@ MUTABLE_SETS = {
     'hashSetOf': 'hashSetOf(A, B, C)',
     'mutableSetOf': 'mutableSetOf(A, B, C)',
     '.NET HashSet': NET + 'HashSet<E>().also { it.Add(A); it.Add(B); it.Add(C) } as MutableSet<E>',
+    'HashSet subclass': 'NetSet<E>().also { it.Add(A); it.Add(B); it.Add(C) } as MutableSet<E>',
     '.NET SortedSet': NET + 'SortedSet<E>().also { it.Add(A); it.Add(B); it.Add(C) } as MutableSet<E>',
 }
 MAPS = {
@@ -492,6 +493,7 @@ class MySet<T>(private val items: List<T>) : AbstractSet<T>() {
     override fun iterator() = items.iterator()
 }
 class ByList<T>(inner: List<T>) : List<T> by inner
+class NetSet<T> : System.Collections.Generic.HashSet<T>()
 class BySet<T>(inner: Set<T>) : Set<T> by inner
 class ByMap<K, V>(inner: Map<K, V>) : Map<K, V> by inner
 

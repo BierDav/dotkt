@@ -63,7 +63,13 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 39 | A spread argument with a suspend call behind it, `f("a", *list, fetch())` | 39 | works | **broken, regression** | **broken** |
 | 40 | `CharSequence` as a type argument: `1 to text`, `map.getValue(k)`, `list.filter { }`, member `tool.id(text)`; `list.contains(text)` is false | 40 | broken | **broken** | **broken** |
 | 41 | A local `List<*>` `var` that is assigned again is read as its first value's type | 41 | not run | works | not run |
-| 42 | `stackBuffer { }` with an early exit inside, as a later operand in a suspend function | 42 | not run | works | not run |
+| 42 | `stackBuffer { }` as a later operand of an expression | 42 | not run | **broken** | not run |
+| 43 | A nullable Kotlin function passed to a .NET delegate parameter: build error | 43a, 43b | not run | see below | see below |
+| 44 | A nullable function value passed to a parameter `Function<*>?` | 44 | not run | see below | see below |
+| 45 | An object of a class that implements a function type, in star-projected members and generic slots | 45 | not run | see below | see below |
+| 46 | A function value that a generic call returns as `T?`, passed on directly: `call(f.takeIf { on })` | 46 | not run | see below | see below |
+| 47 | A local is taken for another one with the same generated name: build error | 47 | not run | see below | see below |
+| 48 | `size`, `isEmpty()` and `[i]` through `List<T>` use reflection on every call | 48 | not run | see below | see below |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** |
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
@@ -252,8 +258,8 @@ sources and the dumped IR; the compiler was not changed. "Confirmed" means that 
     function by changing the cast in the CIR by hand):* the type argument is the interface `dotkt$CharSequence`, the value a
     `System.String`, which does not implement it.
 
-41 and 42 are not bugs of a released DotKt: the fixes in builds 1 to 5 of the patched packages (0.9.42-bierdav.N) cause them. They are
-here to check the next builds.
+41 is not a bug of a released DotKt: a fix in builds 1 to 5 of the patched packages (0.9.42-bierdav.N) causes it. It is here to check
+the next builds. The same for 42 with an early exit in a suspend function; the other cases of 42 fail on 0.9.41 too.
 
 By design: `r is String` is true for a `StringBuilder` that went through a `CharSequence`, because that takes a snapshot as a
 string (`docs/dotkt-semantics.md`, 5b). A .NET struct receiver that its own argument changes, `s.AddDays(run { s = …; 1.0 })`,
