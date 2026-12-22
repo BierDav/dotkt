@@ -2,10 +2,12 @@
 # Bug 7 on the real code: build kotlinx-datetime from BierDav/kotlinx-datetime and run its smoke test and ILVerify.
 #   datetime.sh <sdk-version> <work-dir>       (ILVERIFY = path of the ilverify tool, optional)
 set -euo pipefail
+# The port branches move; the check needs the state that still contains the unmodified upstream code.
+pin() { mkdir -p "$2" && git -C "$2" init -q && git -C "$2" fetch -q --depth 1 "https://github.com/BierDav/$1" "$3" && git -C "$2" checkout -q FETCH_HEAD; }
 sdk="$1"; work="$2"
-[[ -d "$work/.git" ]] || git clone -q --depth 1 -b clr/dotkt https://github.com/BierDav/kotlinx-datetime "$work"
+[[ -d "$work/.git" ]] || pin kotlinx-datetime "$work" 94aeb54295266e40f0c2a1d6252377de2dafa210
 ser="$work/clr/artifacts/kotlinx.serialization"
-[[ -d "$ser/.git" ]] || git clone -q --depth 1 -b clr/dotkt https://github.com/BierDav/kotlinx.serialization "$ser"
+[[ -d "$ser/.git" ]] || pin kotlinx.serialization "$ser" 129e73db76a53b10ac0e64ab6fa0aa07bf22927e
 sed -i.bak -E "s/(\"DotKt\.Sdk(\.Mpp)?\": )\"[^\"]*\"/\1\"$sdk\"/" "$work/clr/global.json" "$ser/clr/global.json"
 # 0.9.41 cannot compile a ComparableTimeMark subclass (repro 14). Take the deprecated asTimeSource() out to get further.
 clock="$work/core/common/src/Clock.kt"
