@@ -78,7 +78,7 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 53 | `is IntArray` and `as? IntArray` accept an array of enums; an array of unsigned numbers counts as the signed one | 53 | broken | **broken** | **broken** |
 | 54 | A suspend lambda that ends in a generic result `T?`, in a function with another return type: `withContext(io) { map[key] } != null`; the same fault as 15 and 19 | 54 | broken | **broken** | **broken** |
 | 55 | A reference to an ordinary function as a suspend function: `flow.onEach(meter::update)`; 55b: to a local function, build error | 55, 55b | broken | **broken** | **broken** |
-| 56 | A suspend override, `open` member or interface default with its own type parameter that makes a suspend call and uses `T?` or builds a `List<T>`: build error | 56; controls 56b | build error | **broken** | **broken** |
+| 56 | A suspend override, `open` member or interface default with its own type parameter that makes a suspend call and uses `T?`, builds a `List<T>`, or drops a generic result `T`: build error | 56; controls 56b | build error | **broken** | **broken** |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** |
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
