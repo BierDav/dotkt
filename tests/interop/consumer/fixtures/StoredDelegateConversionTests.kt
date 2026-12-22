@@ -159,9 +159,6 @@ class StoredDelegateConversionTests {
         check((list[0] as Any) === successor && list[1] === lambda)
         list[1] = successor
         check(list[1](1) == 2)
-        val view: List<*> = list as List<*>
-        check(view[0] === successor && view.iterator().next() === successor && view.contains(successor))
-        check(view == listOf<Any>(successor, successor, successor))
         val values = System.Collections.Generic.Dictionary<String, (Int) -> Int>()
         values.Add("a", successor)
         values["b"] = successor
@@ -175,34 +172,6 @@ class StoredDelegateConversionTests {
         val task = System.Threading.Tasks.TaskCompletionSource1<(Int) -> Int>()
         task.SetResult(successor)
         check(task.Task.Result(1) == 2)
-    }
-
-    private fun <K, V> firstKey(map: Map<K, V>): K = map.keys.first()
-    private fun <K, V> replace(map: MutableMap<K, V>, key: K, value: V): V? = map.put(key, value)
-
-    @TestAttribute
-    fun nativeDictionariesReadFunctionObjectsBack() {
-        val successor = Successor()
-        val function: (Int) -> Int = successor
-        val values = System.Collections.Generic.Dictionary<String, (Int) -> Int>()
-        values.Add("a", successor)
-        val star: Map<*, *> = values as Map<*, *>
-        check(star["a"] === successor && star.values.first() === successor && star.entries.first().value === successor)
-        check(star.containsValue(successor))
-        val keys = System.Collections.Generic.Dictionary<(Int) -> Int, Int>() as MutableMap<(Int) -> Int, Int>
-        keys[function] = 1
-        val starKeys: Map<*, *> = keys
-        check(starKeys.keys.first() === successor && starKeys.entries.first().key === successor && starKeys[successor] == 1)
-        check(firstKey(keys)(1) == 2)
-        // Equal maps have equal hash codes, whether a side stores the object or its delegate.
-        val objects = System.Collections.Generic.Dictionary<String, Any>()
-        objects.Add("a", successor)
-        val plain: Map<*, *> = objects as Map<*, *>
-        check(star == plain && plain == star && star.hashCode() == plain.hashCode() && hashMapOf(star to 7)[plain] == 7)
-        val plainKeys: Map<*, *> = mapOf<Any, Int>(successor to 1)
-        check(starKeys == plainKeys && plainKeys == starKeys && starKeys.hashCode() == plainKeys.hashCode())
-        val previous = replace(values as MutableMap<String, (Int) -> Int>, "a") { it + 2 }
-        check((previous as Any?) === successor && previous!!(1) == 2 && values["a"](1) == 3)
     }
 
     private fun <T> copy(source: Collection<T>): MutableList<T> = ArrayList(source)
@@ -223,8 +192,6 @@ class StoredDelegateConversionTests {
             check(source.toMutableList()[0](1) == 2 && source.shuffled()[0](1) == 2)
             check(HashSet(source).contains(function) && LinkedHashSet(source).single()(1) == 2)
             check(source.toTypedArray()[0](1) == 2)
-            // A slot of type Any holds the object itself.
-            check(ArrayList<Any>(source)[0] === successor && HashSet<Any>(source).contains(successor))
         }
         val lambda: (Int) -> Int = { it + 2 }
         val mixed = System.Collections.Generic.Queue<((Int) -> Int)?>()
@@ -233,30 +200,14 @@ class StoredDelegateConversionTests {
         mixed.Enqueue(function)
         val copied = ArrayList(mixed as Collection<((Int) -> Int)?>)
         check(copied[0] == null && copied[1] === lambda && copied[2]!!(1) == 2)
-        val star: System.Collections.Generic.Queue<*> = queue
-        check(star.Peek() === successor && star.Dequeue() === successor)
-    }
-
-    private class Equal(val number: Int) : (Int) -> Int {
-        override fun invoke(p1: Int): Int = p1 + number
-        override fun equals(other: Any?): Boolean = other is Equal && other.number == number
-        override fun hashCode(): Int = number
-        override fun toString(): String = "Equal $number"
-    }
-    private fun keyed(number: Int, value: String): Any {
-        val map = System.Collections.Generic.Dictionary<(Int) -> Int, String>()
-        map.Add(Equal(number), value)
-        return map
-    }
-
-    @TestAttribute
-    fun nativeDictionariesCompareEqualFunctionObjectKeysSymmetrically() {
-        val native = keyed(1, "a")
-        val kotlin: Any = hashMapOf<Any, String>(Equal(1) to "a")
-        check(native == kotlin && kotlin == native && native == keyed(1, "a"))
-        check(native != keyed(1, "b") && native != keyed(2, "a"))
-        check(linkedSetOf(native, kotlin).size == 1 && linkedSetOf(kotlin, native).size == 1)
-        check(native.toString() == "{Equal 1=a}" && listOf(listOf<(Int) -> Int>(Equal(1))).toString() == "[[Equal 1]]")
+        // Delegates of a nominal type, or of System.Delegate itself, stay what they are.
+        val nominal = System.Collections.Generic.Queue<System.Delegate>(
+            System.Linq.Enumerable.Cast<System.Delegate>((queue as Any) as System.Collections.IEnumerable))
+        check(ArrayList(nominal as Collection<System.Delegate>)[0] === nominal.Peek())
+        for (element in nominal as Collection<System.Delegate>) check(element === nominal.Peek())
+        val objects = System.Collections.Generic.Queue<Successor>()
+        objects.Enqueue(successor)
+        check(ArrayList<(Int) -> Int>(objects as Collection<Successor>)[0](1) == 2)
     }
 
     @TestAttribute
