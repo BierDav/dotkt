@@ -20,6 +20,10 @@ suspend fun template(): Int { var n = 0; fun add(text: String) { n++ }; add("a $
 suspend fun receiver(): Int { var n = 0; fun String.add() { n++ }; ready("a").add(); return n }
 suspend fun loop(): Int { var n = 0; fun add(text: String) { n++ }; for (i in 1..3) add(ready("a")); return n }
 
+suspend fun throughAnother(): Int { var n = 0; fun inner() { n++ }; fun add(text: String) { inner() }; add(ready("a")); return n }
+suspend fun functionValue(f: suspend () -> String): Int { var n = 0; fun add(text: String) { n++ }; add(f()); return n }
+
+suspend fun named(): Int { var n = 0; fun add(a: String, b: String) { n++ }; add(b = ready("a"), a = "x"); return n }
 suspend fun inVal(): Int { var n = 0; fun add(text: String) { n++ }; val a = ready("a"); add(a); return n }
 suspend fun lambda(): Int { var n = 0; val add = { text: String -> n++; Unit }; add(ready("a")); return n }
 suspend fun reads(): Int { var n = 0; fun get(text: String): Int { return n }; return get(ready("a").also { n = 7 }) }
@@ -34,6 +38,9 @@ fun main() {
     check("receiver", 1) { run { receiver() } }
     check("loop", 3) { run { loop() } }
     check("suspend lambda", 1) { run { var n = 0; fun add(text: String) { n++ }; add(ready("a")); n } }
+    check("write through another local function", 1) { run { throughAnother() } }
+    check("call of a suspend function value", 1) { run { functionValue { ready("a") } } }
+    check("control: named arguments, suspend call first", 1) { run { named() } }
     check("control: argument in a val", 1) { run { inVal() } }
     check("control: lambda", 1) { run { lambda() } }
     check("control: only reads", 7) { run { reads() } }

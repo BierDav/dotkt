@@ -6,8 +6,8 @@ Each directory is one small project that builds and runs on its own. A repro pri
 
 The whole table against another SDK, next to 0.9.41 (a version, a directory with packages, or a CI run with `ci-nuget-feed`):
 
-    tests/retest/all.sh 0.9.41 run:<verify run id>                                                          # here
-    gh workflow run retest-packages.yml -R BierDav/dotkt --ref clr/retest-0.9.41 -f run=<verify run id>     # x64 and arm64
+    tests/retest/all.sh 0.9.41 build:5        # here; build:<n> = patched packages, run:<id> = packages of a verify run
+    gh workflow run retest-packages.yml -R BierDav/dotkt --ref clr/retest-0.9.41 -f packages=build:5     # x64 and arm64
 
 The `retest` workflow runs every repro as its own job on released 0.9.41 (red = bug still there) and on upstream main
 (f8eb23398, packed from source). "0.9.37" is the control: a repro that passes there would not show the original bug.
@@ -40,6 +40,7 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 22 | Initializer of an `object` or companion runs code that reads the same object, also in a default argument (every `AnimatedContent`) | 22 | broken | **broken** | **broken** |
 | 23 | Class implementing `MutableMap.MutableEntry<String, V>`, one argument fixed and one generic | 23 | broken | **broken** | **broken** |
 | 24 | `x?.genericCall()` that returns a nullable number or Boolean (`map?.get(k)`), see below for the rule | 24 | broken | **broken** | **broken** |
+| 24b | The same with a nullable function value: `f?.invoke(3)` that returns `Int?` or `Long?` | 24b | broken | **broken** | **broken** |
 | 25 | `a.containsAll(b.map { … })`: an argument computed by an inline function | 25 | works | **broken, regression** | **broken** |
 | 26 | `nullableEnum!!.ordinal` and comparisons with it, always 1 | 26 | broken | **broken** | **broken** |
 | 26b | The same in code from the Compose plugin: enum parameters that are nullable or have a default | 26b | not run | **broken** | BLOCKED |
@@ -55,12 +56,14 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 34 | `===` with a nullable enum or number: true for different values, false for the same entry | 34 | broken | **broken** | **broken** |
 | 34b | `===` with an enum as `Any` or generic `T`: false for the same entry; `AtomicReference.compareAndSet` on it never succeeds, `update` never ends | 34b | broken | **broken** | **broken** |
 | 34c | The same in Compose: `PausedComposition.resume` always throws; atomicfu `compareAndSet` and `update` | 34c | not run | **broken** | BLOCKED |
-| 35 | `i as? Int` when `i` is already an `Int?` | 35 | broken | **broken** | **broken** |
+| 35 | `i as? Int` when `i` is already an `Int?` (ends the process, exit code 139) or an `Int` | 35 | broken | **broken** | **broken** |
 | 36 | `.name` and `.ordinal` of a nullable enum that is null, without a check (compiler plugins, suppressed errors) | 36 | broken | **broken** | **broken** |
 | 37 | A local function that writes a captured `var`, called with a suspend call in an argument | 37 | broken | **broken** | **broken** |
 | 38 | `break` or `continue` in the condition of a `do … while` | 38 | broken | **broken** | **broken** |
 | 39 | A spread argument with a suspend call behind it, `f("a", *list, fetch())` | 39 | works | **broken, regression** | **broken** |
-| 40 | A generic member function called with a `CharSequence`, `tool.id(text)` | 40 | broken | **broken** | **broken** |
+| 40 | `CharSequence` as a type argument: `1 to text`, `map.getValue(k)`, `list.filter { }`, member `tool.id(text)`; `list.contains(text)` is false | 40 | broken | **broken** | **broken** |
+| 41 | A local `List<*>` `var` that is assigned again is read as its first value's type | 41 | not run | works | not run |
+| 42 | `stackBuffer { }` with an early exit inside, as a later operand in a suspend function | 42 | not run | works | not run |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** |
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
@@ -227,16 +230,30 @@ sources and the dumped IR; the compiler was not changed. "Confirmed" means that 
     an accepted deviation in `docs/dotkt-semantics.md` (5a-bis); nullable enums and `compareAndSet` are not mentioned there.
     Numbers: Kotlin/JVM does not promise a result for equal boxed numbers and `compareAndSet(1000, …)` fails there too, but
     `update` on an `AtomicReference<Int>` or `<Boolean>` ends on the JVM and never does here.
-35. Access violation (rc 139). `Any? as? Int` works. PR BierDav/dotkt#7 does not fix it. *Workaround:* leave out the cast.
+    34c, only from reading, not run: the prefetch of lazy lists in Compose composes items through the same `resume`.
+35. The process ends with an access violation, exit code 139, also for null and for `Int? as? Long`. `Int as? Int` throws a
+    `NullReferenceException`. `Any? as? Int` works. PR BierDav/dotkt#7 does not fix it. *Workaround:* leave out the cast. *Code
+    (confirmed: right with the operand boxed in the CIR by hand):* `ilemit/Emitter.ClrInterop.cs:14` tests a value that is not
+    boxed with `isinst`. The fix for 29 needs this too: with `safeCastValue` alone, `Level? as? Level` ends with 139.
 36. Returns "null" and 0 instead of an exception. An enum that becomes a class throws, as Kotlin/JVM does.
-37. **Silently wrong**, also when the suspend call does not suspend, and in every round of a loop. Lambdas, local suspend functions,
-    reads, and a variable that a lambda captures too are right. *Workaround:* put the argument in a `val` first. *Code (confirmed:
+37. **Silently wrong**, also when the write goes through a second local function, when the argument calls a suspend function value, when
+    the suspend call does not suspend, and in every round of a loop. Lambdas, local suspend functions,
+    reads, named arguments with the suspend call first, and a variable that a lambda captures too are right. *Workaround:* put the argument in a `val` first. *Code (confirmed:
     right with the copy removed from the CIR by hand):* `B/Lowering/Coroutines/SuspendOperandPlan.Source.cs:258` moves the
     earlier operands into fields before a suspension and copies the variable, which the local function receives by reference.
 38. `bir2cir: Sequence contains no matching element`. *Workaround:* `break` in the body.
-39. `ilemit: unscoped CIR type 'System.Collections.Generic.IEnumerable'`1`. *Workaround:* put the suspend call in a `val` first.
-40. `InvalidCastException: String -> dotkt$CharSequence`, in ordinary and suspend functions. A top-level generic function works.
-    *Workaround:* `text.toString()` as the argument, or a top-level function.
+39. `ilemit: unscoped CIR type 'System.Collections.Generic.IEnumerable'`1`, for strings and primitives, also in `listOf` and with an
+    `IntArray`. Elements of a class type, and `try` or `?: return` instead of the suspend call, work. *Workaround:* put the suspend
+    call in a `val` first. *Code (confirmed: right with the assembly added in the CIR by hand):*
+    `B/Lowering/Values/ValueElementIterableCoercion.cs:41` makes the type without an assembly, and a state-machine field gets it.
+40. `InvalidCastException: String -> dotkt$CharSequence`, in ordinary and suspend functions; `contains` is **silently wrong**.
+    `requireNotNull(text)` and `by lazy { text }` work on 0.9.37. A top-level generic function in the same project, `list[0]`,
+    `map[k]`, `for` over a list and inline functions work. *Workaround:* `text.toString()`. *Code (confirmed for the member
+    function by changing the cast in the CIR by hand):* the type argument is the interface `dotkt$CharSequence`, the value a
+    `System.String`, which does not implement it.
+
+41 and 42 are not bugs of a released DotKt: the fixes in builds 1 to 5 of the patched packages (0.9.42-bierdav.N) cause them. They are
+here to check the next builds.
 
 By design: `r is String` is true for a `StringBuilder` that went through a `CharSequence`, because that takes a snapshot as a
 string (`docs/dotkt-semantics.md`, 5b). A .NET struct receiver that its own argument changes, `s.AddDays(run { s = …; 1.0 })`,
@@ -263,11 +280,12 @@ serializer of `Nothing` instead of failing.
 `real/` builds the actual libraries at pinned commits: Compose AnimationCore (bug 2: `SpringSpec`, `TweenSpec` and
 `KeyframesSpec` have no `vectorize` on 0.9.41) and kotlinx-datetime (bug 14, then bug 7 in `LocalDateTime.parse`).
 
-`tools/find-dotkt-bugs.py` (from the libs lane) finds affected sources for bugs 1, 7, 8, 16 and 17 in JSON BIR. Checked against
+`tools/find-dotkt-bugs.py` (from the libs lane) finds affected sources for bugs 1, 7, 8, 16, 17, 28, 34 and 37 in BIR. Checked against
 the repros here: it reports every failing site, plus a few that happen to work.
 
 `tools/check-il.py <output directory>...` runs ILVerify on everything that DotKt compiled there and lists the methods with
 wrong code, wrong values first. It finds bugs 2, 3, 7, 24 and 26. Bugs 1, 8, 27, 28, 33, 34, 34b and 37 are
 valid IL and stay invisible. ILVerify reports 35 and 36.
 
-`tools/find-lost-write.py <*.bir.json>` finds bug 37 in JSON BIR. In a program with 33 shapes it reports the 17 that fail and no other.
+The rule `lost` in that script (ktor, `clr/scripts/find-dotkt-bugs.py`, BierDav/ktor#1, 960ae2e0d) finds bug 37, also through a second
+local function and with a suspend function value. In a program with 33 shapes it reports the 17 that fail and no other.

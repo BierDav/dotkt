@@ -1,4 +1,4 @@
 <Project Sdk="DotKt.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
-  <ItemGroup><PackageReference Include="DotKtX.AndroidX.Compose.Runtime" Version="0.1.6" /></ItemGroup>
+  <ItemGroup><PackageReference Include="DotKtX.AndroidX.Compose.Runtime" Version="$(DotKtXComposeVersion)" /></ItemGroup>
 </Project>

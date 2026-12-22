@@ -1,21 +1,30 @@
 #!/usr/bin/env bash
 # Run the whole table against one or more SDKs and print one column for each.
-#   tests/retest/all.sh <sdk>...        e.g.  all.sh 0.9.41 run:51095570328
-# <sdk> is a released version, a directory with DotKt.*.nupkg files, or run:<id>, the `ci-nuget-feed` of a verify run in
-# $FEED_REPO (default BierDav/dotkt; needs gh). JOBS sets how many repros run at once (default 3), ONLY is a regex on their names.
+#   tests/retest/all.sh <sdk>...        e.g.  all.sh 0.9.41 build:5        (--feed <sdk> only downloads its packages)
+# <sdk> is a released version, a directory with DotKt.*.nupkg (and DotKtX.*.nupkg) files, run:<id>, the `ci-nuget-feed` of a
+# verify run, or build:<n>, the patched packages <version>-bierdav.<n>; both from $FEED_REPO (default BierDav/dotkt; needs gh).
+# JOBS sets how many repros run at once (default 3), ONLY is a regex on their names.
 # Exit 1 when a repro has more failures with a later SDK than with the first one, 2 when an SDK or a result is missing.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; build="$here/../../build"; mkdir -p "$build"; build="$(cd "$build" && pwd)"
-[[ $# -gt 0 ]] || { sed -n '2,7p' "$0"; exit 2; }
+[[ $# -gt 0 ]] || { sed -n '2,9p' "$0"; exit 2; }
+fetch() { # <sdk>: prints the directory with its packages, nothing for a released version
+	local repo="${FEED_REPO:-BierDav/dotkt}" feed=''
+	case "$1" in
+		run:*) feed="$build/feeds/${1#run:}"; [[ -d "$feed" ]] || gh run download "${1#run:}" -R "$repo" -n ci-nuget-feed -D "$feed" >&2 || return 1 ;;
+		build:*) feed="$build/feeds/build${1#build:}"
+			[[ -d "$feed" ]] || gh release download ci-clr-patched-sdk -R "$repo" -p "*-bierdav.${1#build:}.nupkg" -D "$feed" >&2 || return 1 ;;
+		*) [[ ! -d "$1" ]] || feed="$(cd "$1" && pwd)" ;;
+	esac
+	echo "$feed"
+}
+[[ "$1" != --feed ]] || { fetch "$2"; exit; }
 export RETEST_OUT="$build/retest-all/$(date +%Y%m%d-%H%M%S)-$$"; mkdir -p "$RETEST_OUT"
 names="$(ls "$here" | grep -E '^[0-9]' | grep -E "${ONLY:-.}")"
 labels=()
 for spec in "$@"; do
-	feed=''; version="$spec"
-	if [[ "$spec" == run:* ]]; then
-		feed="$build/feeds/${spec#run:}"
-		[[ -d "$feed" ]] || gh run download "${spec#run:}" -R "${FEED_REPO:-BierDav/dotkt}" -n ci-nuget-feed -D "$feed" || exit 2
-	elif [[ -d "$spec" ]]; then feed="$(cd "$spec" && pwd)"; fi
+	version="$spec"
+	feed="$(fetch "$spec")" || exit 2
 	if [[ -n "$feed" ]]; then
 		version="$(ls "$feed" | sed -nE 's/^DotKt\.Toolchain\.(.*)\.nupkg$/\1/p')"
 		[[ -n "$version" ]] || { echo "no DotKt.Toolchain package in $feed" >&2; exit 2; }
