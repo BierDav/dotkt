@@ -12,8 +12,8 @@ private class FunctionViewTable<K : Any, V : Any> {
     @kotlin.clr.ClrIntrinsic("GetOrCreateValue") fun cell(key: K): V = error("CLR binding")
 }
 
-// An object has one view per implemented arity, nearly always a single one. Erased reads
-// search this chain for every function value, so it must not allocate.
+// An object has one view per implemented arity, nearly always a single one. Converting a function
+// value to Any searches this chain, so it must not allocate.
 private class PublishedFunctionView(val arity: Int, val delegate: FunctionDelegate, val next: PublishedFunctionView?)
 private class FunctionViews public constructor() {
     var first: PublishedFunctionView? = null
