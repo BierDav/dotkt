@@ -391,6 +391,9 @@ MUTABLE_MAPS = {
     '.NET SortedDictionary': NET + 'SortedDictionary<E, F>().also { it.Add(A, V); it.Add(B, W2); it.Add(C, V) } as MutableMap<E, F>',
 }
 VALUES = {'S': ('String', '"v"', '"w"', '"u"'), 'I': ('Int', '1', '5', '2'), 'L': ('Level', 'Level.A', 'Level.D', 'Level.B')}
+# Maps with two different value types, seen as Map<*, *> and Map<Any?, Any?>
+ELEMENTS['M'], VALUES['M'] = ELEMENTS['I'], ('Long', '1L', '5L', '2L')
+ELEMENTS['K'], VALUES['K'] = ELEMENTS['L'], ('Int', '1', '5', '2')
 
 
 def parse(text):
@@ -453,7 +456,7 @@ def functions(kind, view, ops, receivers, elements):
             make = close(template, args) + (f' as {static}' if view == 'N' else '')
             for name in names:
                 extra = f', {v}, {w}' if is_map else ''
-                calls.append(f'{name}(R<{static}>("{label} {t}") {{ {make} }}, {a}, {b}, {c}, {d}{extra})')
+                calls.append(f'{name}(R<{static}>("{label} {t if t == f or not is_map else t + "-" + f}") {{ {make} }}, {a}, {b}, {c}, {d}{extra})')
 
 
 it, co, li, se = parse(ITERABLE), parse(COLLECTION), parse(LIST), parse(SET)
@@ -464,8 +467,9 @@ for view, elements in (('S', 'S'), ('I', 'I'), ('L', 'L'), ('X', 'SI'), ('N', 'S
     functions('Set', view, [o for o in it if 'ndexOf' not in o[1]] + co + se, all_sets, elements)
     functions('MutableList', view, mc + mi + ml, MUTABLE_LISTS, elements)
     functions('MutableSet', view, mc + mi, MUTABLE_SETS, elements)
-    functions('Map', view, ma, all_maps, elements)
-    functions('MutableMap', view, mm, MUTABLE_MAPS, elements)
+    mixed = 'MK' if view in 'XN' else ''
+    functions('Map', view, ma, all_maps, elements + mixed)
+    functions('MutableMap', view, mm, MUTABLE_MAPS, elements + mixed)
 few = {k: all_lists[k] for k in ('listOf', 'arrayListOf', 'arrayList.subList', '.NET List')} | {'setOf': SETS['setOf'], 'hashSetOf': MUTABLE_SETS['hashSetOf']}
 for view, elements in (('S', 'S'), ('X', 'SI'), ('G', 'SI')):
     functions('Iterable', view, it, few, elements)
