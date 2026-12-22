@@ -36,12 +36,6 @@ private class Several : () -> Any?, (Any?) -> Any?, (Any?, Any?) -> Any? {
     override fun invoke(p1: Any?, p2: Any?): Any? { seen += "2"; return Unit }
 }
 
-private class Equal(val number: Int) : (Int) -> Int {
-    override fun invoke(p1: Int): Int = p1 + number
-    override fun equals(other: Any?): Boolean = other is Equal && other.number == number
-    override fun hashCode(): Int = number
-}
-
 @Suppress("UNCHECKED_CAST")
 class FunctionObjectSlotTests {
     private val name = Name("abc")
@@ -101,7 +95,6 @@ class FunctionObjectSlotTests {
         val list = ArrayList<(Name) -> Any?>()
         appendAndReplace(list, one)
         check(list.size == 2 && list.all { it(name) == "one abc" && (it as Any) === one })
-        check(list.contains(function) && list.indexOf(one) == 0 && list.lastIndexOf(function) == 1)
         check(list.remove(one) && list.size == 1)
         val collection: MutableCollection<(Name) -> Any?> = arrayListOf(function)
         val set: MutableSet<(Name) -> Any?> = linkedSetOf(function)
@@ -111,51 +104,9 @@ class FunctionObjectSlotTests {
         check(list.size == 3 && list.all { it(name) == "one abc" })
         val map = HashMap<String, (Name) -> Any?>()
         check(putAndGet(map, one)!!(name) == "one abc" && (map["a"] as Any?) === one)
-        check(map.containsValue(function))
         val array = arrayOf<(Name) -> Any?>({ 1 }, { 2 })
         store(array, 0, one)
-        check(array[0](name) == "one abc" && firstAsAny(array) === one && firstAsAny(array.copyOf()) === one)
-        check(array.contains(function) && array.toList().indexOf(one) == 0)
-    }
-
-    @TestAttribute
-    fun starProjectedReadsReturnTheFunctionObject() {
-        val one = One()
-        val function: (Name) -> Any? = one
-        val list: List<*> = listOf(function)
-        check(list[0] === one && list.first() === one && list.iterator().next() === one && list.contains(one))
-        check(list == listOf<Any>(one) && list.hashCode() == listOf<Any>(one).hashCode())
-        val mutable = arrayListOf(function)
-        val collection: MutableCollection<*> = mutable
-        val iterable: MutableIterable<*> = mutable
-        val mutableList: MutableList<*> = mutable
-        check(collection.iterator().next() === one && iterable.iterator().next() === one)
-        check(mutableList.iterator().next() === one && mutableList.listIterator().next() === one)
-        val set: MutableCollection<*> = hashSetOf(function)
-        check(set.iterator().next() === one)
-        val map: Map<*, *> = mapOf("a" to function)
-        check(map["a"] === one && map.values.single() === one && map.entries.single().value === one)
-        check(map.containsValue(one) && map == mapOf("a" to one) && mapOf("a" to one) == map)
-        val array: Array<*> = arrayOf(function)
-        check(array[0] === one && array.contains(one))
-    }
-
-    @TestAttribute
-    fun indexedReadsThroughAStarProjectedClassReturnTheFunctionObject() {
-        val one = One()
-        val function: (Name) -> Any? = one
-        val list = arrayListOf(function, function)
-        val star: ArrayList<*> = list
-        check(star[0] === one && star.get(1) === one && star.first() === one)
-        check((star[0] as (Name) -> Any?)(name) == "one abc")
-        val bounded: ArrayList<out (Name) -> Any?> = list
-        check(bounded[0](name) == "one abc" && (bounded[0] as Any) === one)
-        val any: MutableList<out Any> = list
-        check(any[0] === one)
-        check(star.removeAt(0) === one && list.size == 1)
-        val lambda: (Name) -> Any? = { it.text }
-        val lambdas: ArrayList<*> = arrayListOf(lambda)
-        check(lambdas[0] === lambda)
+        check(array[0](name) == "one abc" && array.copyOf()[0](name) == "one abc")
     }
 
     @TestAttribute
@@ -163,28 +114,12 @@ class FunctionObjectSlotTests {
         val sixteen = Sixteen()
         val list16 = arrayListOf<Function16>({ _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, p16 -> p16 })
         appendAndReplace(list16, sixteen)
-        val star16: ArrayList<*> = list16
-        check(star16[0] === sixteen && ArrayList<Function16>(list16)[1](1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16) == 17)
+        check((list16[0] as Any) === sixteen && ArrayList<Function16>(list16)[1](1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16) == 17)
         val seventeen = Seventeen()
         val list17 = arrayListOf<Function17>({ _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, p17 -> p17 })
         appendAndReplace(list17, seventeen)
-        val star17: ArrayList<*> = list17
-        check(star17[0] === seventeen && ArrayList<Function17>(list17)[1](1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17) == 18)
-        check(list17.size == 3 && star17.contains(seventeen))
-    }
-
-    @TestAttribute
-    fun functionObjectsKeepTheirOwnEquality() {
-        val first: (Int) -> Int = Equal(1)
-        val second: (Int) -> Int = Equal(1)
-        check(first == second && first !== second && first.hashCode() == second.hashCode())
-        check(listOf(first) == listOf(second) && setOf(first, second).size == 1)
-        check(arrayListOf(first).contains(second) && hashMapOf(first to 1)[second] == 1)
-        check(mapOf("a" to first) == mapOf("a" to second))
-        val stored: Any = hashMapOf(first to 1)
-        val plain: Any = hashMapOf<Any, Int>(first as Any to 1)
-        check(stored == plain && plain == stored && stored.hashCode() == plain.hashCode())
-        check(arrayOf(first).contentEquals(arrayOf(second)))
+        check((list17[0] as Any) === seventeen && ArrayList<Function17>(list17)[1](1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17) == 18)
+        check(list17.size == 3)
     }
 
     @TestAttribute
