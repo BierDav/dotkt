@@ -198,15 +198,17 @@ internal fun allocateProjectedArray(ordinary: StarProjectionType, element: StarP
 
 @PublishedApi
 internal fun readProjectedArray(array: ProjectedArrayVector, index: Int): Any? {
-    val state = stateOf(array) ?: return array.read(index)
+    val state = stateOf(array) ?: return kotlinFunctionObject(array.read(index))
     enterArrayState(state)
-    try { return state.overrides?.get(index) ?: array.read(index) }
+    try { return state.overrides?.get(index) ?: kotlinFunctionObject(array.read(index)) }
     finally { exitArrayState(state) }
 }
 
 @PublishedApi
 internal fun writeProjectedArray(array: ProjectedArrayVector, index: Int, value: Any?) {
     val state = stateOf(array)
+    val value = if (value is KotlinFunctionSource)
+        kotlinFunctionSlot(value, state?.element ?: array.starProjectionRuntimeType().getElementType()!!) else value
     if (state == null) {
         // Array.SetValue performs numeric widening and defaults null to zero
         // for non-nullable value types. Neither is a Kotlin array store.
