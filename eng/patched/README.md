@@ -73,5 +73,6 @@ python3 eng/patched/build.py --push    # new build number: push, run the full ga
 - Don't edit the resulting branch. Each build starts from the base again; its commit is tagged `patched-<version>`.
 
 When upstream releases a part of the fixes, try `--base v0.9.42 --without <branches it contains>`. Then change the base
-and the branches in `branches.txt`, and the commits in `libraries.txt` to tmyt's releases for that DotKt version. The
+and the branches in `branches.txt` (a `fix/` branch is written for upstream's main and can fit better than its
+backport), and the commits in `libraries.txt` to tmyt's releases for that DotKt version. The
 versions follow: a build on 0.9.42 is `0.9.43-bierdav.N` on branch `clr/patched-0.9.42`.
