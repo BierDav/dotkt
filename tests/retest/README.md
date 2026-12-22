@@ -25,7 +25,7 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 12 | `::InnerClass` over a delegated generic interface (coil) | 12 | broken | fixed | fixed |
 | 14 | Class implementing `ComparableTimeMark` | 14 | works | **broken, regression** | **broken** |
 | 15 | Discarded `T?` result of a suspend lambda (`runBlocking { withTimeoutOrNull … }`) | 15 | broken | **broken** | **broken** |
-| 16 | `s.substring(n)` passed directly as a `CharSequence` | 16 | broken | **broken** | **broken** |
+| 16 | `s.substring(n)` passed directly to a stdlib function that takes a `CharSequence` | 16 | broken | **broken** | **broken** |
 | 17 | Function value (not a lambda literal) converted to a Kotlin `fun interface` | 17, 17b | broken | **broken** | **broken** |
 | 18 | Generic interface method with function-typed parameters and stack arguments, x64 JIT only | 18 | broken | **broken** | **broken** |
 | 19 | `try { return block() } finally {}` in an inline function, inlined into a suspend lambda | 19 | broken | **broken** | **broken** |
@@ -105,8 +105,9 @@ sources and the dumped IR; no fix was tried. "Confirmed" means that the code or 
     ktor port)*:* a top-level `val`. *Code:* the suspend lambda lowering probably does not visit constructor delegation arguments.
 21. `target assembly owner 'System.Runtime' for type 'KeyValuePair`2' matched 0 compile references`, raised in
     `toolchain/ilemit/TargetReferenceUniverse.cs:75`. *Workaround:*
-    `val e = x.GetEnumerator(); while ((e as System.Collections.IEnumerator).MoveNext()) { … e.Current … }`. *Code:* probably `B/Lowering/Collections/ProjectedNativeIterator.cs`,
-    which is new since 0.9.37.
+    `val e = x.GetEnumerator(); while ((e as System.Collections.IEnumerator).MoveNext()) { … e.Current … }`. *Code:* the lookup
+    compares with the simple assembly name but receives the full display name (confirmed by the message). The full name
+    probably comes from `B/Lowering/Collections/ProjectedNativeIterator.cs`, which is new since 0.9.37.
 
 ## Real code
 
