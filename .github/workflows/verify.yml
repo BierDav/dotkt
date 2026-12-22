@@ -327,7 +327,7 @@ jobs:
         run: make verify-packaged-sdk
 
   # ---- temporary patched packages (eng/patched/README.md) ------------------------------------------
-  # The libraries build beside the gate. Nothing is published unless the gate succeeded.
+  # The libraries build beside the gate. Nothing is published unless the gate, the libraries and the application passed.
   patched_atomicfu:
     needs: prerequisites
     if: startsWith(github.ref, 'refs/heads/clr/patched-')
@@ -355,7 +355,7 @@ jobs:
     uses: ./.github/workflows/patched-consumer.yml
 
   patched_publish_sdk:
-    needs: verify
+    needs: [verify, patched_consumer]
     if: startsWith(github.ref, 'refs/heads/clr/patched-')
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -368,7 +368,7 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
 
   patched_publish_libraries:
-    needs: [patched_publish_sdk, patched_consumer]
+    needs: patched_publish_sdk
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: { contents: write }
