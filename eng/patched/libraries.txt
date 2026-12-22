@@ -1,6 +1,6 @@
 # BierDav/dotktx.<name>: tmyt's release commit, built with the DotKt release that is the base, and our commit on
 # branch clr/patched, which build.py fills in. In build order.
-atomicfu 5ba930f8ee8988be50a73ad2af8e203fe8e71946 -
-coroutines 2750c39a905fb591e7ede89bc5cb1f05d23ba11e -
-compose 59bd5d6eeb4ee2e13219f6d0e32f2d2d2e360978 -
-serialization 4518a22dac251f920d3211b7ebe0ee9065faca27 -
+atomicfu 5ba930f8ee8988be50a73ad2af8e203fe8e71946 e283f98341c68d85492ba2013062a9b04cb05178
+coroutines 2750c39a905fb591e7ede89bc5cb1f05d23ba11e 91bbed2db7523d08b4d6878968ff5f06c88af784
+compose 59bd5d6eeb4ee2e13219f6d0e32f2d2d2e360978 2694125b50178af93af527b54a97da12e0a6691f
+serialization 4518a22dac251f920d3211b7ebe0ee9065faca27 19bfc18c6932018cc136d72294e7a37c4da81ce2

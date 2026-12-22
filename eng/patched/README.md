@@ -1,6 +1,6 @@
 # Temporary patched DotKt packages
 
-DotKt @sdk-published@ with fixes that upstream has not released yet, and tmyt's DotKtX libraries rebuilt with it. Unofficial
+DotKt 0.9.41 with fixes that upstream has not released yet, and tmyt's DotKtX libraries rebuilt with it. Unofficial
 and temporary: once upstream releases the fixes, consumers go back by changing version numbers and one feed.
 
 ## Versions
@@ -9,11 +9,11 @@ All packages of build N end in `-bierdav.N`. Use one N everywhere.
 
 | Package | This build | Published version it replaces |
 |---|---|---|
-| `DotKt.Sdk`, `.Sdk.Mpp`, `.Toolchain`, `.Stdlib`, `.Templates` | `@sdk@` | @sdk-published@ |
-| `DotKtX.AtomicFU` | `@atomicfu@` | @atomicfu-published@ |
-| `DotKtX.Coroutines` | `@coroutines@` | @coroutines-published@ |
-| `DotKtX.AndroidX.Annotation`, `.Collection`, `.Compose.Runtime`, `.Compose.Runtime.Annotation` | `@compose@` | @compose-published@ |
-| `DotKtX.Serialization.Core`, `.Json` | `@serialization@` | @serialization-published@ |
+| `DotKt.Sdk`, `.Sdk.Mpp`, `.Toolchain`, `.Stdlib`, `.Templates` | `0.9.42-bierdav.3` | 0.9.41 |
+| `DotKtX.AtomicFU` | `0.9.22-bierdav.3` | 0.9.21 |
+| `DotKtX.Coroutines` | `0.9.20-bierdav.3` | 0.9.19 |
+| `DotKtX.AndroidX.Annotation`, `.Collection`, `.Compose.Runtime`, `.Compose.Runtime.Annotation` | `0.1.7-bierdav.3` | 0.1.6 |
+| `DotKtX.Serialization.Core`, `.Json` | `0.1.1-bierdav.3` | 0.1.0 |
 | `DotKtX.AndroidX.Compose.Compiler` | not rebuilt; 2.4.21 from upstream's feed | |
 
 These versions satisfy a dependency on the published version and sort below the next upstream release and its release
@@ -31,7 +31,7 @@ not be mixed in. A leftover shows up as NU1107, NU1605 or NU1608 on restore.
    never replaced or removed.
 
    ```bash
-   gh release download ci-clr-patched-sdk -R BierDav/dotkt -D patched-feed -p '*-bierdav.@build@.nupkg'
+   gh release download ci-clr-patched-sdk -R BierDav/dotkt -D patched-feed -p '*-bierdav.3.nupkg'
    ```
 
    Without `gh`: `https://github.com/BierDav/dotkt/releases/download/ci-clr-patched-sdk/<id>.<version>.nupkg`.
