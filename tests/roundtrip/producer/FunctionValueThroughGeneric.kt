@@ -19,3 +19,10 @@ class GenericCallbackOwner<T>(val value: T?, val first: ((T?) -> T)?) {
     fun use(f: ((T?) -> T)?): T? = f?.invoke(value)
 }
 interface CallbackSink { fun put(f: ((Int) -> Int)?): Int? }
+
+// Two inherited declarations of one member: a call through the joined interface names both, and neither is its own.
+interface Taker<T> { fun take(value: T, f: ((T?) -> String)?): String }
+interface OtherTaker<T> { fun take(value: T, f: ((T?) -> String)?): String }
+interface JoinedTaker : Taker<Int>, OtherTaker<Int>
+private class PlainTaker : JoinedTaker { override fun take(value: Int, f: ((Int?) -> String)?): String = f?.invoke(value) ?: "none" }
+fun joinedTaker(): JoinedTaker = PlainTaker()
