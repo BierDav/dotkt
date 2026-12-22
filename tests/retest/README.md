@@ -31,11 +31,11 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 14 | Class implementing `ComparableTimeMark` | 14 | works | **broken, regression** | **broken** |
 | 15 | Discarded `T?` result of a suspend lambda (`runBlocking { withTimeoutOrNull … }`) | 15 | broken | **broken** | **broken** |
 | 16 | `s.substring(n)` passed directly to a stdlib function that takes a `CharSequence` | 16 | broken | **broken** | **broken** |
-| 17 | Function value (not a lambda literal) converted to a Kotlin `fun interface` | 17, 17b | broken | **broken** | **broken** |
+| 17 | Function value or function reference (not a lambda literal) converted to a Kotlin `fun interface`: `flow.collect(meter::update)`, `sortedWith(::byLength)` | 17, 17b, 17d, 17e, 17f | broken | **broken** | **broken** |
 | 17c | A lambda converted to a `fun interface` with a `@Composable` method (`TextFieldDecorator`, every `BasicTextField`): bug 17 in code from the Compose plugin | 17c | broken | **broken** | BLOCKED |
 | 18 | Generic interface method with function-typed parameters and stack arguments, x64 JIT only | 18 | broken | **broken** | **broken** |
 | 19 | `try { return block() } finally {}` in an inline function, inlined into a suspend lambda | 19 | broken | **broken** | **broken** |
-| 20 | Suspend lambda in the arguments of `this(...)` or `super(...)` | 20 | broken | **broken** | **broken** |
+| 20 | Suspend lambda, or reference to a suspend function, in the arguments of `this(...)` or a superclass constructor, also `object : Base({ … })` | 20 | broken | **broken** | **broken** |
 | 21 | `for` over a .NET type that is `IEnumerable<KeyValuePair<K, V>>` | 21 | works | **broken, regression** | **broken** |
 | 22 | Initializer of an `object` or companion runs code that reads the same object, also in a default argument (every `AnimatedContent`) | 22 | broken | **broken** | **broken** |
 | 23 | Class implementing `MutableMap.MutableEntry<String, V>`, one argument fixed and one generic | 23 | broken | **broken** | **broken** |
@@ -73,7 +73,7 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 48 | `size`, `isEmpty()` and `[i]` through `List<T>` use reflection on every call: about 900 bytes | 48 | broken | **broken** | **broken** |
 | 49 | A default argument that uses a `MutableList<*>` or `MutableMap<String, *>`, in a function or class with a type parameter: kotc stops | 49 | works | **broken, regression** | **broken** |
 | 50 | A star-projected local of a .NET list with two list types or none, initialized by a cast, captured, or assigned in a local function | 50 | broken | **broken** | **broken** |
-| 51 | An index or `contains` argument on a `List` with an early return, a condition, `try` or an inlined call: `list[i ?: return null]`, `list[list.count { … }]`; build error | 51a–51d, 51f, 51i; controls 51e, 51g, 51h | works | **broken, regression** | **broken** |
+| 51 | An index or `contains` argument on a `List` with an early return, a condition, `try` or an inlined call: `list[i ?: return null]`, `list[list.count { … }]`; build error | 51a–51d, 51f, 51i, 51j; controls 51e, 51g, 51h | works | **broken, regression** | **broken** |
 | 52 | `buffer[i] += x` and `buffer[i]++` on a `stackBuffer`: kotc stops | 52 | build error | **broken** | **broken** |
 | 53 | `is IntArray` and `as? IntArray` accept an array of enums; an array of unsigned numbers counts as the signed one | 53 | broken | **broken** | **broken** |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** |
@@ -179,7 +179,8 @@ sources and the dumped IR; the compiler was not changed. "Confirmed" means that 
     assembly makes the same run pass.
 19. Same error, cause and workaround as 15. `return try { block() } finally {}` in the inline function works too.
 20. `Unconsumed executable lowering node`, raised in `B/IR/Generated/TypedCirProjection.Generated.cs:104`. *Workaround* (from the
-    ktor port)*:* a top-level `val`. *Code:* the suspend lambda lowering probably does not visit constructor delegation arguments.
+    ktor port)*:* a top-level `val`, or a top-level function that returns the lambda. *Code (from reading it; fits all 16 shapes tried):*
+    `B/Lowering/Coroutines/SuspendLambdaLowering.Source.cs:25` visits a constructor's `Body`, not its `ThisArgs` and `BaseArgs`.
 21. `target assembly owner 'System.Runtime' for type 'KeyValuePair`2' matched 0 compile references`, raised in
     `toolchain/ilemit/TargetReferenceUniverse.cs:75`. *Workaround:*
     `val e = x.GetEnumerator(); while ((e as System.Collections.IEnumerator).MoveNext()) { … e.Current … }`. *Code:* the lookup
