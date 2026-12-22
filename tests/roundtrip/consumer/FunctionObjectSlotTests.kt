@@ -93,6 +93,9 @@ class FunctionObjectSlotTests {
         check(list.size == 2 && list.all { it(name) == "one abc" && (it as Any) === one })
         check(list.contains(function) && list.indexOf(one) == 0 && list.lastIndexOf(function) == 1)
         check(list.remove(one) && list.size == 1)
+        val collection: MutableCollection<(Name) -> Any?> = arrayListOf(function)
+        val set: MutableSet<(Name) -> Any?> = linkedSetOf(function)
+        check(collection.remove(one) && collection.isEmpty() && set.remove(one) && set.isEmpty())
         replaceEach(list, { it.text })
         replaceEach(list, one)
         check(list.size == 3 && list.all { it(name) == "one abc" })
@@ -112,6 +115,14 @@ class FunctionObjectSlotTests {
         val list: List<*> = listOf(function)
         check(list[0] === one && list.first() === one && list.iterator().next() === one && list.contains(one))
         check(list == listOf<Any>(one) && list.hashCode() == listOf<Any>(one).hashCode())
+        val mutable = arrayListOf(function)
+        val collection: MutableCollection<*> = mutable
+        val iterable: MutableIterable<*> = mutable
+        val mutableList: MutableList<*> = mutable
+        check(collection.iterator().next() === one && iterable.iterator().next() === one)
+        check(mutableList.iterator().next() === one && mutableList.listIterator().next() === one)
+        val set: MutableCollection<*> = hashSetOf(function)
+        check(set.iterator().next() === one)
         val map: Map<*, *> = mapOf("a" to function)
         check(map["a"] === one && map.values.single() === one && map.entries.single().value === one)
         check(map.containsValue(one) && map == mapOf("a" to one) && mapOf("a" to one) == map)
@@ -127,6 +138,9 @@ class FunctionObjectSlotTests {
         check(listOf(first) == listOf(second) && setOf(first, second).size == 1)
         check(arrayListOf(first).contains(second) && hashMapOf(first to 1)[second] == 1)
         check(mapOf("a" to first) == mapOf("a" to second))
+        val stored: Any = hashMapOf(first to 1)
+        val plain: Any = hashMapOf<Any, Int>(first as Any to 1)
+        check(stored == plain && plain == stored && stored.hashCode() == plain.hashCode())
         check(arrayOf(first).contentEquals(arrayOf(second)))
     }
 

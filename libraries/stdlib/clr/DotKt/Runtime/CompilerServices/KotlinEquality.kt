@@ -67,8 +67,8 @@ internal fun structuralHash(value: Any, family: Int, storage: StarProjectionType
             if (family == 2) {
                 val entry = element!!
                 val access = equalityEntryAccess(entry.starProjectionRuntimeType())
-                hash += kotlinHashCode(invokeEquality(access.key, entry, equalityNoArguments)) xor
-                    kotlinHashCode(invokeEquality(access.value, entry, equalityNoArguments))
+                hash += kotlinHashCode(mapEntryPart(access.key, entry, equalityNoArguments)) xor
+                    kotlinHashCode(mapEntryPart(access.value, entry, equalityNoArguments))
             } else {
                 val elementHash = kotlinHashCode(element)
                 hash = if (family == 0) 31 * hash + elementHash else hash + elementHash
@@ -185,7 +185,8 @@ private fun openEqualityEnumerator(value: Any, enumerate: StarProjectionMethod):
 
 private val equalityNoArguments = emptyArray<Any?>()
 
-private fun mapEntryValue(method: StarProjectionMethod, receiver: Any, arguments: Array<Any?>): Any? =
+// Equality and hashing read keys and values as Any, where a stored function view is its original object.
+private fun mapEntryPart(method: StarProjectionMethod, receiver: Any, arguments: Array<Any?>): Any? =
     kotlinFunctionObject(invokeEquality(method, receiver, arguments))
 
 private fun invokeEquality(method: StarProjectionMethod, receiver: Any, arguments: Array<Any?>): Any? = try {
@@ -216,7 +217,7 @@ private fun mapStructuralEquals(left: Any, leftView: StarProjectionType, right: 
         while (entries.MoveNext()) {
             val entry = currentEntry.current()!!
             val access = equalityEntryAccess(entry.starProjectionRuntimeType())
-            val key = invokeEquality(access.key, entry, equalityNoArguments)
+            val key = kotlinFunctionSlot(mapEntryPart(access.key, entry, equalityNoArguments), keyType)
             if (key === null) {
                 if (!starProjectionTypeAcceptsNull(keyType)) return false
                 // A nullable CLR key slot does not promise native null-key lookup.
@@ -232,8 +233,8 @@ private fun mapStructuralEquals(left: Any, leftView: StarProjectionType, right: 
                             val candidate = currentOwn.current()!!
                             val candidateAccess = equalityEntryAccess(candidate.starProjectionRuntimeType())
                             if (invokeEquality(candidateAccess.key, candidate, equalityNoArguments) === null) {
-                                if (!kotlinEquals(mapEntryValue(candidateAccess.value, candidate, equalityNoArguments),
-                                        mapEntryValue(access.value, entry, equalityNoArguments))) return false
+                                if (!kotlinEquals(mapEntryPart(candidateAccess.value, candidate, equalityNoArguments),
+                                        mapEntryPart(access.value, entry, equalityNoArguments))) return false
                                 found = true
                                 break
                             }
@@ -245,8 +246,8 @@ private fun mapStructuralEquals(left: Any, leftView: StarProjectionType, right: 
             } else if (!keyType.isAssignableFrom(key.starProjectionRuntimeType())) return false
             val arguments = arrayOf(key)
             if (!(invokeEquality(contains, left, arguments) as Boolean)) return false
-            if (!kotlinEquals(mapEntryValue(get, left, arguments),
-                    mapEntryValue(access.value, entry, equalityNoArguments))) return false
+            if (!kotlinEquals(mapEntryPart(get, left, arguments),
+                    mapEntryPart(access.value, entry, equalityNoArguments))) return false
         }
         return true
     } finally { disposeEnumerator(entries) }

@@ -10,6 +10,7 @@
 
 package kotlin.collections
 
+import DotKt.Runtime.CompilerServices.kotlinFunctionObject
 import DotKt.Runtime.CompilerServices.KotlinMutableCollectionSlots
 import DotKt.Runtime.CompilerServices.KotlinIteratorValueSlot
 import DotKt.Runtime.CompilerServices.KotlinListIteratorValueSlot
@@ -506,7 +507,7 @@ private class ClrRawMutableListIterator<T>(private val list: ClrRawMutableList) 
     override fun next(): T = dotktNextValue() as T
     override fun dotktNextValue(): Any? {
         if (!hasNext()) throw NoSuchElementException()
-        val value = list.get(cursor)
+        val value = kotlinFunctionObject(list.get(cursor))
         last = cursor
         cursor++
         return value

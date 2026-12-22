@@ -9,6 +9,7 @@ import DotKt.Runtime.CompilerServices.starProjectionRuntimeType
 import DotKt.Runtime.CompilerServices.starProjectionTypeAcceptsNull
 import DotKt.Runtime.CompilerServices.KotlinFunctionSource
 import DotKt.Runtime.CompilerServices.erasedProjectedMethod
+import DotKt.Runtime.CompilerServices.kotlinFunctionObject
 import DotKt.Runtime.CompilerServices.kotlinFunctionSlot
 import DotKt.Runtime.CompilerServices.projectedFamilyEnumerator
 import DotKt.Runtime.CompilerServices.projectedParentCollectionCount
@@ -106,8 +107,8 @@ internal class ClrNativeMapAccess(private val source: Any, preferred: Any?) {
 
     fun rawGet(key: Any?): Any? {
         val key = stored(key, 0)
-        if (view == null) return raw!!.rawGet(key)
-        return invokeMap(erasedProjectedMethod(view, "get_Item", 1), source, arrayOf(key))
+        return kotlinFunctionObject(if (view == null) raw!!.rawGet(key)
+            else invokeMap(erasedProjectedMethod(view, "get_Item", 1), source, arrayOf(key)))
     }
 
     fun rawSet(key: Any?, value: Any?) {
@@ -148,12 +149,14 @@ internal class ClrNativeMapCursor(private val enumerator: Any, private val gener
     fun MoveNext(): Boolean = if (generic) (enumerator as ClrRawEnumerator).MoveNext()
         else (enumerator as ClrRawDictionaryEnumerator).MoveNext()
     private fun pair(): Any = (enumerator as ClrRawEnumerator).current()!!
-    fun key(): Any? {
+    fun key(): Any? = kotlinFunctionObject(storedKey())
+    fun value(): Any? = kotlinFunctionObject(storedValue())
+    private fun storedKey(): Any? {
         if (!generic) return (enumerator as ClrRawDictionaryEnumerator).key()
         val entry = pair()
         return invokeMap(erasedProjectedMethod(entry.starProjectionRuntimeType(), "get_Key", 0), entry, emptyArray())
     }
-    fun value(): Any? {
+    private fun storedValue(): Any? {
         if (!generic) return (enumerator as ClrRawDictionaryEnumerator).value()
         val entry = pair()
         return invokeMap(erasedProjectedMethod(entry.starProjectionRuntimeType(), "get_Value", 0), entry, emptyArray())
