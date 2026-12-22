@@ -196,14 +196,19 @@ static partial class ClrMemberResolution
             ? ((TypeNode.Fqn)BirGraphValue.CopyType(head)) with { Assembly = reference.Assembly.Value }
             : null;
 
-    // A cast states the closed slot of an ordinary argument. For a delegate slot it would read as an explicit cast,
-    // which an object that implements the function must fail; the argument coercion supplies its view instead.
+    // A cast states the closed slot of each argument. An object that implements a function type is not itself
+    // the delegate of its slot, so a delegate slot takes the callable view first. A delegate is its own view.
     static IBirExpression[] ExactArguments(ExactDispatchPlan plan, IReadOnlyList<IBirExpression> arguments, OperandBinding operands,
         ReferenceMetadataIndex refs)
         => operands == OperandBinding.FinalSlot ? arguments.ToArray() : arguments.Select((argument, index) => {
             var operand = (IBirExpression)((BirGraphValue)argument).DeepClone();
-            return plan.Arguments[index] is TypeNode.Fqn slot && refs.IsClrDelegate(slot) ? operand : new BirCast {
-                Type = BirGraphValue.CopyType(plan.Arguments[index]), E = OptionalField<IBirExpression>.Of(operand) };
+            if (plan.Arguments[index] is TypeNode.Fqn slot && refs.IsClrDelegate(slot)
+                && PhysicalFunctionShape(refs, slot) is { } function)
+                operand = FunctionValueRepresentation.RuntimeViewCall(
+                    new BirCast { Type = new TypeNode.Fqn("System.Object"), E = OptionalField<IBirExpression>.Of(operand) },
+                    function.DelegateParams.Length,
+                    bindExternal: !refs.OwnsStdlibRuntimeDeclaration(FunctionValueRepresentation.FunctionRuntime));
+            return (IBirExpression)new BirCast { Type = BirGraphValue.CopyType(plan.Arguments[index]), E = OptionalField<IBirExpression>.Of(operand) };
         }).ToArray();
 
     static OptionalField<BirTypeParameter[]> ExactOwnerParameters(ExactDispatchPlan plan)

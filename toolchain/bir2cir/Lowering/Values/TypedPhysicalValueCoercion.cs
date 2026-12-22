@@ -479,8 +479,7 @@ static partial class TypedPhysicalValueCoercion
         if (value is IBirExpression expression
             && index.DelegateAdapters?.AdaptUnitDelegateValue(index.LocalCarriers, index.Document, expression, got, target) is { } adapter)
             return Graph(adapter);
-        if ((FunctionViewOperand(value, got, target, index) ?? ObjectFunctionView(value, got, target, index)) is { } view)
-            return Cast(view, target);
+        if (FunctionViewOperand(value, got, target, index) is { } view) return Cast(view, target);
         return NeedsConversion(got, target, index) ? Cast(value, target) : value;
     }
 
@@ -559,15 +558,6 @@ static partial class TypedPhysicalValueCoercion
             return RuntimeFunctionCall(value, null, index);
         return null;
     }
-
-    // A CLR type argument states a function as its delegate, so a slot closed over it (List<Func<..>>.Add)
-    // no longer names the function. Only a delegate or an object that implements the function can enter it.
-    // This holds for implicit conversions; an explicit cast to a nominal delegate must still fail.
-    static BirGraphValue ObjectFunctionView(BirGraphValue value, TypeNode source, TypeNode target, Index index) =>
-        index.References is { } references && !index.ReferenceBuild && !(value is IBirExpression operand && KotlinEqualityLowering.IsNull(operand))
-            && Underlying(target) is TypeNode.Fqn slot && Underlying(source) is TypeNode.Fqn nominal && slot.Name != nominal.Name
-            && !references.IsClrDelegate(nominal) && ClrMemberResolution.PhysicalFunctionShape(references, slot) is { } function
-                ? RuntimeFunctionCall(value, function.DelegateParams.Length, index) : null;
 
     static BirCallStatic RuntimeFunctionCall(BirGraphValue operand, int? arity, Index index)
         => FunctionValueRepresentation.RuntimeViewCall(Cast(operand, Object), arity, bindExternal: !index.LocalFunctionRuntime);
