@@ -87,7 +87,11 @@ static partial class SuspendColdLowering
             if (IsUnitTn(_resultType)) lowered.Add(Ret(UnitValue()));
             var invoke = new List<IBirStatement>();
             if (_needSuspendGuard) invoke.Add(SetField(SuspendingField, BoolConst(false)));
-            foreach (var (state, label) in _dispatch) invoke.Add(BrIf(BinEq(FieldOf(StateLabelField, IntTn), IntConst(state)), true, label));
+            // The field selects where the next invocation resumes. Which state this
+            // invocation resumed at is its own fact: a suspension point that completes
+            // or throws synchronously has armed the field without ever resuming.
+            if (_dispatch.Count != 0) invoke.Add(new BirVariable { Name = ResumedStateLocal, Type = IntTn, Init = FieldOf(StateLabelField, IntTn) });
+            invoke.AddRange(_dispatch.Select(route => ResumeRoute(route.state, route.label)));
             invoke.Add(new BirExpressionStatement { Expr = ThrowOnFailure() });
             invoke.AddRange(lowered);
             // Resume labels are physical invocation boundaries, not new source
@@ -209,7 +213,7 @@ static partial class SuspendColdLowering
             var body = new List<IBirStatement>();
             foreach (var statement in region.Body.OrEmpty()) EmitStmt(statement, body);
             _tryStack.Pop();
-            var dispatch = inner.Select(route => (IBirStatement)BrIf(BinEq(FieldOf(StateLabelField, IntTn), IntConst(route.state)), true, route.label)).ToList();
+            var dispatch = inner.Select(route => ResumeRoute(route.state, route.label)).ToList();
             dispatch.AddRange(body); region.Body = dispatch.ToArray();
             foreach (var handler in region.Catches.OrEmpty())
             {
