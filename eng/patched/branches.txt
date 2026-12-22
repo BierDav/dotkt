@@ -1,0 +1,15 @@
+# build.py merges these commits onto the base in this order, one merge commit each. The commit after a branch is the one
+# that passed its gate and its reviews; the script says when the branch has a newer one.
+# To drop a fix, delete its line. A branch stacked on another one comes after it.
+base v0.9.41
+backport/0.9.41/suspend-try-loop b0ce28adf
+backport/0.9.41/suspend-finally-race 15e6c497e
+backport/0.9.41/mixed-width-compare 925410235
+backport/0.9.41/nullable-conditional-type 1260c6db1
+backport/0.9.41/suspend-statement-order 76576b32c
+backport/0.9.41/projected-view-cache 03859d015
+backport/0.9.41/nullable-enum-ordinal 6f278e8d1
+backport/0.9.41/function-value-conversion dcc611c5a
+backport/0.9.41/function-value-erasure 810e5dbd9
+backport/0.9.41/local-types-per-file 3fa43f3b7
+clr/patched-packaging
