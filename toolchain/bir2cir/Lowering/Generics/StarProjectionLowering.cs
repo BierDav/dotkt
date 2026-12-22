@@ -76,6 +76,7 @@ static partial class StarProjectionLowering
     internal static void Apply(BirFileDeclaration root, ReferenceMetadataIndex refs,
         Func<string, SourceModuleIndex.Declaration?> selectedDeclaration)
     {
+        var writes = new SourceGraphRewrite.LocalWrites(root);
         Children(root, new CollectionHelperBinding.CollectionSourceContext(selectedDeclaration),
             ImmutableDictionary.Create<string, TypeNode.Fqn>(StringComparer.Ordinal));
 
@@ -142,7 +143,7 @@ static partial class StarProjectionLowering
         void Children(BirGraphValue node, CollectionHelperBinding.CollectionSourceContext context,
             ImmutableDictionary<string, TypeNode.Fqn> views)
             => SourceGraphRewrite.VisitChildren(node, views, (child, scope) => {
-                var next = ForeignStarProjectionBinding.ClosedViewsAfter(child.Value, node, scope, refs);
+                var next = ForeignStarProjectionBinding.ClosedViewsAfter(child.Value, node, writes, scope, refs);
                 Walk(child, context, scope);
                 return next;
             });
