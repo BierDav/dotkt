@@ -38,4 +38,4 @@ for name in "${names[@]:1}"; do
 	one "$name" &
 done
 wait
-for name in "${names[@]}"; do echo "== $name"; head -5 "$out/$name/out.txt" | cut -c1-600; done
+for name in "${names[@]}"; do echo "== $name"; head -8 "$out/$name/out.txt" | cut -c1-600; done
