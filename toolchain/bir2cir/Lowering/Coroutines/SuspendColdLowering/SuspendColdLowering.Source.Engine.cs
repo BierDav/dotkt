@@ -73,7 +73,6 @@ static partial class SuspendColdLowering
             body = mutableBody.ToArray();
             var live = SuspendLiveness.Analyze(body);
             FieldStorage(StateLabelField, IntTn, RoleMachinery, true, null);
-            if (_needSuspendGuard) FieldStorage(SuspendingField, BoolTn, RoleMachinery, true, null);
             if (_isMember) FieldStorage(ThisField, _selfType, RoleMachinery, true, null);
             if (_isLambda) foreach (var (name, type) in _captures) FieldStorage(name, type, RoleCapture, true, null);
             foreach (var parameter in _params) FieldStorage(parameter.Name, RequiredParamType(parameter), RoleParam, true, null);
@@ -86,7 +85,7 @@ static partial class SuspendColdLowering
             foreach (var statement in body) EmitStmt(statement, lowered);
             if (IsUnitTn(_resultType)) lowered.Add(Ret(UnitValue()));
             var invoke = new List<IBirStatement>();
-            if (_needSuspendGuard) invoke.Add(SetField(SuspendingField, BoolConst(false)));
+            if (_needSuspendGuard) invoke.Add(new BirVariable { Name = SuspendingLocal, Type = BoolTn, Init = BoolConst(false) });
             // The field selects where the next invocation resumes. Which state this
             // invocation resumed at is its own fact: a suspension point that completes
             // or throws synchronously has armed the field without ever resuming.
@@ -227,7 +226,7 @@ static partial class SuspendColdLowering
                 foreach (var statement in region.Finally.Value) EmitStmt(statement, statements);
                 if (_needSuspendGuard)
                 {
-                    var skip = NextLabel(); statements.Insert(0, BrIf(FieldOf(SuspendingField, BoolTn), true, skip)); statements.Add(Label(skip));
+                    var skip = NextLabel(); statements.Insert(0, BrIf(Local(SuspendingLocal), true, skip)); statements.Add(Label(skip));
                 }
                 region.Finally = statements.ToArray();
             }
