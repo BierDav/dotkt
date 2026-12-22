@@ -34,7 +34,7 @@ env:
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, clr/patched-0.9.41 ]
   pull_request:
   workflow_dispatch:
 
@@ -325,3 +325,56 @@ jobs:
         env:
           DOTKT_VERIFY_PREBUILT_FEED: '1'
         run: make verify-packaged-sdk
+
+  # ---- temporary patched packages (eng/patched/README.md) ------------------------------------------
+  # The libraries build beside the gate. Nothing is published unless the gate succeeded.
+  patched_atomicfu:
+    needs: prerequisites
+    if: github.ref == 'refs/heads/clr/patched-0.9.41'
+    uses: ./.github/workflows/patched-library.yml
+    with: { library: atomicfu }
+
+  patched_serialization:
+    needs: prerequisites
+    if: github.ref == 'refs/heads/clr/patched-0.9.41'
+    uses: ./.github/workflows/patched-library.yml
+    with: { library: serialization }
+
+  patched_coroutines:
+    needs: patched_atomicfu
+    uses: ./.github/workflows/patched-library.yml
+    with: { library: coroutines }
+
+  patched_compose:
+    needs: patched_coroutines
+    uses: ./.github/workflows/patched-library.yml
+    with: { library: compose }
+
+  patched_consumer:
+    needs: [patched_serialization, patched_compose]
+    uses: ./.github/workflows/patched-consumer.yml
+
+  patched_publish_sdk:
+    needs: verify
+    if: github.ref == 'refs/heads/clr/patched-0.9.41'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ci-nuget-feed, path: packages }
+      - run: python3 eng/patched/publish.py packages
+        env: { GH_TOKEN: '${{ github.token }}' }
+
+  patched_publish_libraries:
+    needs: [patched_publish_sdk, patched_consumer]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: patched-library-*, path: packages, merge-multiple: true }
+      - run: python3 eng/patched/publish.py packages
+        env: { GH_TOKEN: '${{ github.token }}' }
