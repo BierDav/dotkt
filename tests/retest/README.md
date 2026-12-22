@@ -37,6 +37,9 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 25 | `a.containsAll(b.map { … })`: an argument computed by an inline function | 25 | works | **broken, regression** | **broken** |
 | 26 | `nullableEnum!!.ordinal` and comparisons with it, always 1 | 26 | broken | **broken** | **broken** |
 | 26b | The same in code from the Compose plugin: enum parameters that are nullable or have a default | 26b | not run | **broken** | BLOCKED |
+| 27 | `finally` skipped or run twice when another thread resumes the coroutine very early | 27 | broken | **broken** | **broken** |
+| 28 | Suspend function: `?: return`, `?: throw`, `!!` in a `for` over a range or an array run once, before the loop | 28 | broken | **broken** | **broken** |
+| 28b | The same when the expression uses the loop variable (also `repeat { … return … }`): build error | 28b | broken | **broken** | **broken** |
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
 [KotlinClrBindingAttribute] must annotate ...`), so 08c, 08d and 09a are `BLOCKED` there. 08e and 09f are the same bugs with the
@@ -50,10 +53,29 @@ The ktor notes' other cases: Int/Long in a captured closure is bug 1. The "missi
 cross-assembly case (kotlinx-io calls an inline function of its bytestring assembly). `coroutineContext[CompanionKey]`
 inference works on both versions.
 
+## Open bugs by risk
+
+Ordered by how likely ordinary Kotlin code is to hit them **without an error**. The order is an estimate, not a measurement.
+
+| Rank | Bug | Typical code | What happens |
+|---|---|---|---|
+| 1 | 8 | a retry or poll loop: `while (…) { try { fetch() } catch … }` | the call runs once, later rounds reuse its result |
+| 2 | 24 | `fun f(m: Map<String, Long>?) = m?.get(k)`, `list?.firstOrNull()` | random number, `null` or 0; some forms throw on x64 |
+| 3 | 28 | `for (i in 1..n) { val x = next() ?: return … }` or `next()!!` in a suspend function | the expression runs once, or runs although the loop is empty |
+| 4 | 26b, 26 | a composable with `level: Level = Level.INFO`; `level!!.ordinal`, `level!! > Level.INFO` | the composable is not updated; the ordinal is always 1 |
+| 5 | 7 | `"${count ?: "?"}"`, `val x: Any = a ?: "none"` | random text or a cut number; `Int? ?: Int?` throws |
+| 6 | 27 | any `try { suspendCall() } finally { … }` with threads | `finally` runs twice (13 of 180,000 runs) or is skipped (seen only when forced) |
+| 7 | 1 | `x >= 4 * y` with an `Int` on the left of a wider number | comparisons throw; before a suspend call in an argument list the value is cut silently |
+| 8 | 3 | an extension property on `CharSequence` | garbage or a crash |
+
+These stop with an exception at run time: 15 and 19 (value of a suspend lambda), 22 (object read in its own initializer), 16
+(`substring` as `CharSequence`), 17 (function value as `fun interface`), 2 (generic override), 4 (`::f.name`), 9c, 23, 18 (x64
+only). These stop the build: 28b, 25, 21, 14, 9a, 9b, 20, 6, 5. 28b is by far the most common of them.
+
 ## Errors, workarounds and likely code
 
 `B` = `toolchain/bir2cir`, `K` = `toolchain/kotc/src/main/kotlin/kotc/backend`. Locations are from reading the 0.9.41
-sources and the dumped IR; no fix was tried. "Confirmed" means that the code or IR shows the fault directly.
+sources and the dumped IR; the compiler was not changed. "Confirmed" means that the code or IR shows the fault directly.
 
 1. `InvalidCastException: Int64 -> Int32`. `> >= < <= == !=`, either side, for `+ - * / %` with Int, Long or Float on
    the left. Byte, Short and Char are fine, so is the arithmetic inside an if, inlined call or longer sum.
@@ -135,9 +157,20 @@ sources and the dumped IR; no fix was tried. "Confirmed" means that the code or 
     l.ordinal`. None for 26b in the composable. *Code:* `K/BirEmitterCalls.kt:1327` and `:1446` emit the receiver without
     reading its value first, as `recvExpr` does for primitives. *Confirmed:* with a `nullableValue` node put around the
     operand in the BIR by hand, 26 and 26b are right.
+27. Both threads use the field `$suspending` of the state machine. *Workaround:* none. *Code (confirmed: with a local
+    variable put into the CIR by hand, 27 is right and the unforced test has 0 errors in 180,000 runs):*
+    `B/Lowering/Coroutines/SuspendColdLowering/SuspendColdLowering.Source.Engine.cs:89` and `:230`,
+    `SuspendColdLowering.Calls.Source.cs:57`, `SuspendColdLowering.Await.Source.cs:109`.
+28. Only when the function suspends somewhere, but not in that loop. An inlined `require(…)` moves too. `for` over a
+    `List`, `while`, and a separate `if (x == null) return` are right. 28b: `load unknown var __inls2$dotkt$local…`, or
+    with `?: continue` `bir2cir: Sequence contains no matching element`. *Workaround:* separate statements or a `while`
+    loop. *Code (confirmed: right with the statements moved back into the loop by hand):*
+    `SuspendColdLowering.Source.Engine.cs:199` rewrites the whole loop with the statement list around it as output, and
+    lines 273 and 283 add the body's statements to that list.
 
 Not a DotKt bug: with ilc 11.0.0, a NativeAOT program that creates maps can stop with SIGTRAP. It is dotnet/runtime#136073,
-fixed in ilc 11.0.1; a C# program without DotKt does it too. `aot/` has the programs and the `aot` CI job runs them.
+fixed in ilc 11.0.1; a C# program without DotKt does it too. Crashes with 11.0.0 on linux-x64 and osx-arm64, with 0.9.41 and
+main, also in `MutableStateFlow.update` (only run with 0.9.41); no crash with 10.0.15 or 11.0.1. `aot/` has the programs and the `aot` CI job runs them.
 
 Not a compiler bug, not checked here: `Any::class.serializer()` in DotKtX.Serialization 0.1.0 is reported to return the
 serializer of `Nothing` instead of failing.
@@ -153,4 +186,5 @@ serializer of `Nothing` instead of failing.
 the repros here: it reports every failing site, plus a few that happen to work.
 
 `tools/check-il.py <output directory>...` runs ILVerify on everything that DotKt compiled there and lists the methods with
-wrong code, wrong values first. It finds bugs 2, 3, 7, 24 and 26; bugs 1 and 8 are valid IL and stay invisible.
+wrong code, wrong values first. It finds bugs 2, 3, 7, 24 and 26. Bugs 1, 8, 27 and 28 are
+valid IL and stay invisible.
