@@ -77,6 +77,15 @@ static class ListGetDispatchChecks
         Equal(1, mutable.reads);
         Equal("foreign", NativeListGetKt.listGetStar(new List<string> { "foreign" }, 0));
 
+        // The first read of a type selects its view and members, and the later ones reuse them.
+        for (var read = 0; read < 3; read++)
+        {
+            NativeListGetKt.checkListReads(new List<int> { 7, 9 }, new object[] { 7, 9 });
+            NativeListGetKt.checkListReads(new List<string> { null, "a" }, new object[] { null, "a" });
+            NativeListGetKt.checkListReads(new List<long>(), new object[0]);
+            NativeListGetKt.checkListReads(new ArrayList { 7, null }, new object[] { 7, null });
+        }
+
         CheckNativeClassSlot(42);
         var original = new object();
         Same(original, CheckNativeClassSlot(original));
