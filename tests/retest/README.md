@@ -76,6 +76,8 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 51 | An index or `contains` argument on a `List` with an early return, a condition, `try` or an inlined call: `list[i ?: return null]`, `list[list.count { … }]`; build error | 51a–51d, 51f, 51i–51k; controls 51e, 51g, 51h, 51l | works | **broken, regression** | **broken** |
 | 52 | `buffer[i] += x` and `buffer[i]++` on a `stackBuffer`: kotc stops | 52 | build error | **broken** | **broken** |
 | 53 | `is IntArray` and `as? IntArray` accept an array of enums; an array of unsigned numbers counts as the signed one | 53 | broken | **broken** | **broken** |
+| 54 | A suspend lambda that ends in a generic result `T?`, in a function with another return type: `withContext(io) { map[key] } != null`; the same fault as 15 and 19 | 54 | broken | **broken** | **broken** |
+| 55 | A reference to an ordinary function as a suspend function: `flow.onEach(meter::update)`; 55b: to a local function, build error | 55, 55b | broken | **broken** | **broken** |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** |
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
@@ -112,7 +114,8 @@ Ordered by how likely ordinary Kotlin code is to hit them **without an error**. 
 | 10 | 53 | `when (x) { is IntArray -> …; is Array<*> -> … }` with an `Array<Level>` in `x` | takes the first branch and shows `[0, 1]` instead of `[A, B]` |
 | 11 | 3 | an extension property on `CharSequence` | garbage or a crash |
 
-These stop with an exception at run time: 15 and 19 (value of a suspend lambda), 22 (object read in its own initializer), 16
+These stop with an exception at run time: 54, 15 and 19 (value of a suspend lambda; 54 is by far the most common of them), 55 (function reference as a suspend
+function), 22 (object read in its own initializer), 16
 (`substring` as `CharSequence`), 17 and 17c (function value, or `@Composable`
 lambda, as `fun interface`), 2 (generic override), 4 (`::f.name`), 29 (`as? SomeEnum`), 30 (serializer of a class with a
 bounded type parameter), 31, 32, 40, 9c, 23, 18 (x64 only). 35 ends the process. These stop the build: 28b, 25, 21, 39, 14, 9a, 9b, 20, 38, 6, 5. 28b is by far the most common of them.
@@ -283,12 +286,19 @@ the next builds. The same for 42 with an early exit in a suspend function; the o
 53. **Silently wrong.** .NET allows the cast from an enum array to `int[]` and from `uint[]` to `int[]`. *Workaround:* test
     `is Array<*>` before `is IntArray`; `contentDeepToString` does and is right. That a `BooleanArray` or `IntArray` is an
     `Array<*>`, and that an `Array<Int>` is an `IntArray`, follows from the storage rule in `docs/dotkt-semantics.md`.
+54. `InvalidCastException` to the enclosing function's return type, or `NullReferenceException` when the result is null and that type
+    is a primitive. *Workaround* and *code:* see 15. The lambda's own return type is in `BirNewSuspendLambda.SuspendRet`, which the
+    pass does not use. Unchanged on main at a14aa08d.
+55. `NotImplementedError: … the suspend function value is not a coroutine state machine`. References to suspend functions, function
+    values and lambdas work. *Workaround:* a lambda. *Code (from reading it):* `K/BirEmitterLifts.kt:734` asks whether the referenced
+    function is suspend, not whether a suspend function is expected. 55b gives one of two build errors, inside or outside a lambda.
 
 **Patched build 6** (0.9.42-bierdav.6) against 0.9.41, Linux x64: nothing is worse. Fixed besides what build 5 fixes: 45, 25, 51
 with every shape (51a–51l) and one check of 50 (a variable assigned in a local function). The regressions of build 5 are gone: 41,
 42 (also right where 0.9.41 is not) and the copy of a `Queue`. 45b fails as on 0.9.41, which is intended. Still broken: 2 to 6, 9,
-14 to 23, 29 to 40, 43, 44, 49, 50, 52, 53, and `.name` in 36. NativeAOT collections: the same 46,724 results as with 0.9.41 on the
-JIT and with every choice of roots; none differs from the JIT with AotRoots.
+14 to 23, 29 to 40, 43, 44, 49, 50, 52, 53, and `.name` in 36. NativeAOT collections: the same 46,789 results as with 0.9.41 on the
+JIT and with every choice of roots; none differs from the JIT with AotRoots (9c15b8bb). `contains`, `in` and `containsAll` on a
+`HashSet` throw `Missing projected member Contains` without roots for every element type. macOS arm64: all entries that build 6 fixes pass.
 
 **Patched build 5** (0.9.42-bierdav.5) against 0.9.41, measured with the packages of each fix alone. Linux x64;
 macOS arm64 gives the same for 10–42 except 18 and one check of 24, which fail on x64 only, and was not run for 1–9:
