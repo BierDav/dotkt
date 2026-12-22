@@ -227,6 +227,19 @@ private suspend fun orderClassReference(trace: OrderTrace, index: Int): Int {
     return values.size
 }
 
+private suspend fun orderListIndex(trace: OrderTrace, text: String): String {
+    val lists = mapOf("a" to listOf(4, 5, 6))
+    trace.pause()
+    val own = lists.getValue("a")
+    val counted = own[own.count { it > 4 } - 1]
+    val block = own[run { var index = 0; if (own.size > 2) index = 2; index }]
+    val tried = own[try { text.toInt() } catch (_: Exception) { 0 }]
+    val contained = if (own.contains(try { text.toInt() } catch (_: Exception) { 4 })) "in" else "out"
+    val early = own[trace.next(text.toIntOrNull() ?: return "$counted $block $tried $contained")?.length ?: return "none"]
+    trace.pause()
+    return "$counted $block $tried $contained $early"
+}
+
 private suspend fun orderInTry(trace: OrderTrace): String {
     for (index in 1..4) {
         try {
@@ -310,6 +323,9 @@ class SuspendStatementOrderTests {
         assertEquals("=-1", orderOf { orderValueReceiver(it, null) })
         assertEquals("n1 =2", orderOf { orderClassReference(it, 1) })
         assertEquals("n9 =-1", orderOf { orderClassReference(it, 9) })
+        assertEquals("=5 6 4 in", orderOf { orderListIndex(it, "x") })
+        assertEquals("n1 =5 6 5 out 6", orderOf { orderListIndex(it, "1") })
+        assertEquals("n2 =none", orderOf(1) { orderListIndex(it, "2") })
         assertEquals("n1 n2 n3 n1 =52", orderOf { orderByReference(it) })
         assertEquals("n1 join aav1 n2 join av1aav1av2 n3 =av1av2az", orderOf { orderCapturedStore(it) })
     }
