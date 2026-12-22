@@ -48,17 +48,19 @@ not be mixed in. A leftover shows up as NU1107, NU1605 or NU1608 on restore.
 4. Set the versions of the `DotKtX.*` references, and rebuild every Kotlin library with a new version of its own.
    NuGet caches by version, so the same version must never have different content.
 
-## Known problems
+## Known limits
 
-Builds 1 to 5, corrected in build 6:
+These worked in build 5 and behave as in upstream 0.9.41 again since build 6. Build 5 changed them for every program, and
+that broke others. They concern an object of a class that implements a function type, such as
+`class Plus(val n: Int) : (Int) -> Int`; lambdas are not affected.
 
-- An index or argument of a read-only `List` call with a condition, loop or early exit in it, such as
-  `own[opened.count { it == v } - 1]`, does not compile in a suspend function: `unscoped CIR type 'System.Type'`.
-  Upstream 0.9.41 compiles that, but refuses the same expression in an ordinary function.
-- `stackBuffer { … }` as a later operand in a suspend function throws InvalidProgramException. Upstream 0.9.41 has this
-  too, except when the block contains an early exit; that case is new.
-- A `List<*>` variable that is assigned again can be read through the view of its first value.
-- A read of a collection through a widened type keeps collectible assemblies loaded.
+- Passing the object directly to a .NET collection of functions: `List.Add(obj)` and `Queue.Enqueue(obj)` throw
+  ArrayTypeMismatchException. `Dictionary.Add("a", obj)` stores it, but calling `dict["a"]` throws InvalidCastException.
+  Use a variable of the function type: `val f: (Int) -> Int = obj; list.Add(f)`.
+- A function read through `List<*>` is the delegate and not the object: `(list as List<*>)[0] === obj` is `false`, and
+  its `toString()` is that of the delegate. Calling it works.
+- `list.contains(obj)` is `false` and `list.indexOf(obj)` is -1 on a `MutableList<(Int) -> Int>`.
+- Two maps whose values are equal objects of such a class are not equal.
 
 ## Go back
 
