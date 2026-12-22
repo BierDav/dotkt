@@ -20,16 +20,19 @@ class NullableConditionalRoundtripTests {
     @TestAttribute
     fun conditionalsInsideImportedFunctions() {
         val sizes = mapOf("a" to 4294967301L)
-        assertEquals(4294967301L, safeSize(sizes))
-        assertNull(safeSize(null))
+        assertEquals(4294967301L, safeSize(sizes) { "a" })
+        assertNull(safeSize(sizes) { "b" })
+        assertNull(safeSize(null) { "a" })
+        assertEquals(4294967301L, safeSizeOf { sizes })
+        assertNull(safeSizeOf { null })
         assertEquals(4294967301L, safeSizeCompiled(sizes))
         assertNull(safeSizeCompiled(null))
-        assertEquals('x', safeValue(mapOf("a" to 'x')))
-        assertNull(safeValue<Char>(null))
-        assertEquals(1, eitherNumber(1, 4294967296L))
-        assertEquals(4294967296L, eitherNumber(null, 4294967296L))
+        assertEquals('x', safeValue(mapOf("a" to 'x')) { "a" })
+        assertNull(safeValue<Char>(null) { "a" })
+        assertEquals(1, eitherNumber(1) { 4294967296L })
+        assertEquals(4294967296L, eitherNumber(null) { 4294967296L })
         assertEquals(4294967296L, eitherNumberCompiled(null, 4294967296L))
-        assertEquals(false, eitherFlag(null, false))
-        assertNull(eitherFlag(null, null))
+        assertEquals(false, eitherFlag(null) { false })
+        assertNull(eitherFlag(null) { null })
     }
 }
