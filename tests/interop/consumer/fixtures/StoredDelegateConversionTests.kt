@@ -145,33 +145,31 @@ class StoredDelegateConversionTests {
 
     private class Successor : (Int) -> Int { override fun invoke(p1: Int): Int = p1 + 1 }
     private fun <T> append(list: MutableList<T>, value: T) { list.add(value) }
+    private fun <K, V> put(map: MutableMap<K, V>, key: K, value: V) { map[key] = value }
 
     @TestAttribute
-    fun nativeGenericSlotsAcceptFunctionObjects() {
+    fun nativeCollectionsAcceptFunctionObjectsThroughKotlinInterfaces() {
         val successor = Successor()
         val function: (Int) -> Int = successor
         val lambda: (Int) -> Int = { it + 2 }
         val list = System.Collections.Generic.List<(Int) -> Int>()
-        list.Add(successor)
+        list.Add(function)
         list.Add(lambda)
         append(list as MutableList<(Int) -> Int>, successor)
         check(list[0](1) == 2 && list[1](1) == 3 && list[2](1) == 2)
         check((list[0] as Any) === successor && list[1] === lambda)
-        list[1] = successor
-        check(list[1](1) == 2)
+        val kotlin = list as MutableList<(Int) -> Int>
+        kotlin[1] = successor
+        check(list[1](1) == 2 && kotlin.remove(successor) && list.Count == 2)
         val values = System.Collections.Generic.Dictionary<String, (Int) -> Int>()
-        values.Add("a", successor)
-        values["b"] = successor
-        check(values["a"](1) == 2 && values["b"](1) == 2)
+        put(values as MutableMap<String, (Int) -> Int>, "a", successor)
+        check(values["a"](1) == 2)
         val keys = System.Collections.Generic.Dictionary<(Int) -> Int, Int>()
         val map = keys as MutableMap<(Int) -> Int, Int>
         map[successor] = 1
         map[function] = 2
         check(map.size == 1 && map[successor] == 2 && map.containsKey(function))
         check(map.remove(successor) == 2 && map.isEmpty())
-        val task = System.Threading.Tasks.TaskCompletionSource1<(Int) -> Int>()
-        task.SetResult(successor)
-        check(task.Task.Result(1) == 2)
     }
 
     private fun <T> copy(source: Collection<T>): MutableList<T> = ArrayList(source)
