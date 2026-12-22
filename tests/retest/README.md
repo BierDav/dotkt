@@ -4,6 +4,11 @@ Each directory is one small project that builds and runs on its own. A repro pri
 
     tests/retest/run.sh <repro> [sdk]        # default 0.9.41; needs .NET 10 and Java 21
 
+The whole table against another SDK, next to 0.9.41 (a version, a directory with packages, or a CI run with `ci-nuget-feed`):
+
+    tests/retest/all.sh 0.9.41 run:<verify run id>                                                          # here
+    gh workflow run retest-packages.yml -R BierDav/dotkt --ref clr/retest-0.9.41 -f run=<verify run id>     # x64 and arm64
+
 The `retest` workflow runs every repro as its own job on released 0.9.41 (red = bug still there) and on upstream main
 (f8eb23398, packed from source). "0.9.37" is the control: a repro that passes there would not show the original bug.
 
@@ -27,11 +32,12 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 15 | Discarded `T?` result of a suspend lambda (`runBlocking { withTimeoutOrNull … }`) | 15 | broken | **broken** | **broken** |
 | 16 | `s.substring(n)` passed directly to a stdlib function that takes a `CharSequence` | 16 | broken | **broken** | **broken** |
 | 17 | Function value (not a lambda literal) converted to a Kotlin `fun interface` | 17, 17b | broken | **broken** | **broken** |
+| 17c | A lambda converted to a `fun interface` with a `@Composable` method (`TextFieldDecorator`, every `BasicTextField`): bug 17 in code from the Compose plugin | 17c | broken | **broken** | BLOCKED |
 | 18 | Generic interface method with function-typed parameters and stack arguments, x64 JIT only | 18 | broken | **broken** | **broken** |
 | 19 | `try { return block() } finally {}` in an inline function, inlined into a suspend lambda | 19 | broken | **broken** | **broken** |
 | 20 | Suspend lambda in the arguments of `this(...)` or `super(...)` | 20 | broken | **broken** | **broken** |
 | 21 | `for` over a .NET type that is `IEnumerable<KeyValuePair<K, V>>` | 21 | works | **broken, regression** | **broken** |
-| 22 | Initializer of an `object` or companion calls a function that reads the same object | 22 | broken | **broken** | **broken** |
+| 22 | Initializer of an `object` or companion runs code that reads the same object, also in a default argument (every `AnimatedContent`) | 22 | broken | **broken** | **broken** |
 | 23 | Class implementing `MutableMap.MutableEntry<String, V>`, one argument fixed and one generic | 23 | broken | **broken** | **broken** |
 | 24 | `x?.genericCall()` that returns a nullable number or Boolean (`map?.get(k)`), see below for the rule | 24 | broken | **broken** | **broken** |
 | 25 | `a.containsAll(b.map { … })`: an argument computed by an inline function | 25 | works | **broken, regression** | **broken** |
@@ -40,6 +46,12 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 27 | `finally` skipped or run twice when another thread resumes the coroutine very early | 27 | broken | **broken** | **broken** |
 | 28 | Suspend function: `?: return`, `?: throw`, `!!` in a `for` over a range or an array run once, before the loop | 28 | broken | **broken** | **broken** |
 | 28b | The same when the expression uses the loop variable (also `repeat { … return … }`): build error | 28b | broken | **broken** | **broken** |
+| 29 | `x as? SomeEnum`, also for .NET enums | 29 | broken | **broken** | **broken** |
+| 30 | `@Serializable class C<T : Bound>`: the generated serializer has no bound | 30 | not run | **broken** | BLOCKED |
+| 31 | `x?.Value` on a .NET getter that returns `[MaybeNull] T`, with a primitive `T` (`ThreadLocal<Int>`, `AsyncLocal<Int>`) | 31 | broken | **broken** | **broken** |
+| 32 | Any call of a function with `<T : Int?>` | 32 | broken | **broken** | **broken** |
+| 33 | A `suspendCoroutineUninterceptedOrReturn` block reads a local after another thread has resumed the coroutine | 33 | broken | **broken** | **broken** |
+| 33b | `await()` on a struct awaiter that reads its own fields after scheduling the continuation | 33b | broken | **broken** | **broken** |
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
 [KotlinClrBindingAttribute] must annotate ...`), so 08c, 08d and 09a are `BLOCKED` there. 08e and 09f are the same bugs with the
@@ -69,8 +81,11 @@ Ordered by how likely ordinary Kotlin code is to hit them **without an error**. 
 | 8 | 3 | an extension property on `CharSequence` | garbage or a crash |
 
 These stop with an exception at run time: 15 and 19 (value of a suspend lambda), 22 (object read in its own initializer), 16
-(`substring` as `CharSequence`), 17 (function value as `fun interface`), 2 (generic override), 4 (`::f.name`), 9c, 23, 18 (x64
-only). These stop the build: 28b, 25, 21, 14, 9a, 9b, 20, 6, 5. 28b is by far the most common of them.
+(`substring` as `CharSequence`), 17 and 17c (function value, or `@Composable`
+lambda, as `fun interface`), 2 (generic override), 4 (`::f.name`), 29 (`as? SomeEnum`), 30 (serializer of a class with a
+bounded type parameter), 31, 32, 9c, 23, 18 (x64 only). These stop the build: 28b, 25, 21, 14, 9a, 9b, 20, 6, 5. 28b is by far the most common of them.
+
+33 and 33b are silent, but ordinary code is unlikely to hit them: `suspendCoroutine` and `suspendCancellableCoroutine` are safe.
 
 ## Errors, workarounds and likely code
 
@@ -125,6 +140,7 @@ sources and the dumped IR; the compiler was not changed. "Confirmed" means that 
 17. `InvalidCastException: Func -> Plain$star`; with an imported interface `SAM conversion has no projected CLR delegate
     target or operand`. *Workaround:* a lambda, `{ handler(it) }`. *Code (confirmed):* `samConversion` in `K/BirEmitterLifts.kt`
     returns a value that is not a lambda unchanged, and treats an imported Kotlin interface as a .NET delegate.
+    An object of a class that implements a function type gives `EntryPointNotFoundException`. 17c: *workaround:* `object : …`.
 18. `TypeLoadException: Could not load TypeSpec from assembly`. *Workaround:* fewer parameters, so that all fit in registers.
     *Code (confirmed):* the `modopt` that `B/Binding/Identity/FunctionSignatureIdentity.cs:141` puts on function-typed
     parameters. It names an open generic type such as `Func<string, R>`. Removing only those modifiers from the compiled
@@ -167,6 +183,25 @@ sources and the dumped IR; the compiler was not changed. "Confirmed" means that 
     loop. *Code (confirmed: right with the statements moved back into the loop by hand):*
     `SuspendColdLowering.Source.Engine.cs:199` rewrites the whole loop with the statement list around it as output, and
     lines 273 and 283 add the body's statements to that list.
+29. `InvalidProgramException`; ILVerify: found `Level`, expected `Int32`. *Workaround:* `if (a is Level) a else null`. *Code
+    (confirmed by the enum fix lane: right with only this node changed to `safeCastValue` by hand):* `SAFE_CAST` in
+    `K/BirEmitterExpressions.kt` emits `isInstRef`, the form for references. bir2cir should choose, because kotc does not know
+    which enums become CLR enums and which become classes.
+30. `TypeLoadException: ... violates the constraint of type parameter 'T'` from `C.serializer(...)`, also with `with = …`. A
+    `Comparable` bound works. *Workaround:* call the custom serializer directly, or leave out the bound. *Code (confirmed):*
+    the official serialization plugin leaves the bound out of `serializer()`; the JVM erases it, DotKt passes it on to the CLR.
+    With the bound added to the BIR by hand both forms work, but `serializer<C<X>>()` still fails in the library's lookup.
+31. `NullReferenceException` when x is null. Of 20 .NET getters and methods tested on 0.9.41 only `ThreadLocal<Int>.Value` and
+    `AsyncLocal<Int>.Value` fail. Right: `Lazy`, `Task.Result`, collections, `Stream`, `HttpResponseMessage`, `ContentLength`,
+    `Process`, `WebSocket.State`. *Workaround:* `if (x == null) null else x.Value`. *Code (reported, not confirmed here):*
+    `K/BirEmitterTypes.kt:497`, `ValueJoinNullWidening.cs:58`.
+32. `VerificationException: type argument 'System.Int32' violates the constraint of type parameter 'T'`, with an `Int` and with
+    `Int?`. `T : Int` and `T : Number?` work. *Workaround:* use `Int?` instead of `T`. *Code (reported, not confirmed here):*
+    `NullableRepresentationMaterialization.Parameters.cs:114`.
+33. **Silently wrong**, but only for a local that is also needed after the suspension, such as the counter of a range loop.
+    *Workaround:* read the local before passing on the continuation. *Code (from reading it):* such a local is a field of the
+    state machine, and the block uses that field. 33b: the awaiter is kept in a field too and `OnCompleted` is called on it
+    (`SuspendColdLowering.Await.Source.cs`); C# calls it on a local copy. No awaiter in .NET is known to read its fields so late.
 
 Not a DotKt bug: with ilc 11.0.0, a NativeAOT program that creates maps can stop with SIGTRAP. It is dotnet/runtime#136073,
 fixed in ilc 11.0.1; a C# program without DotKt does it too. Crashes with 11.0.0 on linux-x64 and osx-arm64, with 0.9.41 and
@@ -186,5 +221,5 @@ serializer of `Nothing` instead of failing.
 the repros here: it reports every failing site, plus a few that happen to work.
 
 `tools/check-il.py <output directory>...` runs ILVerify on everything that DotKt compiled there and lists the methods with
-wrong code, wrong values first. It finds bugs 2, 3, 7, 24 and 26. Bugs 1, 8, 27 and 28 are
+wrong code, wrong values first. It finds bugs 2, 3, 7, 24 and 26. Bugs 1, 8, 27, 28 and 33 are
 valid IL and stay invisible.

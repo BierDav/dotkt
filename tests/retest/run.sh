@@ -8,7 +8,13 @@ set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repro="${1:?usage: run.sh <repro> [sdk-version]}"
 sdk="${2:-0.9.41}"
-label="$sdk${DOTKT_LOCAL_FEED:+-local}"
+label="$sdk"
+# Feeds with the same version number must not share a package cache, so the label contains a hash of the packages.
+if [[ -n "${DOTKT_LOCAL_FEED:-}" ]]; then
+	hash="$({ sha256sum "$DOTKT_LOCAL_FEED"/DotKt.*.nupkg 2>/dev/null || shasum -a 256 "$DOTKT_LOCAL_FEED"/DotKt.*.nupkg; } | cut -c1-64 | sort | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-8)"
+	label="$sdk-local-$hash"
+fi
+[[ "$repro" != --label ]] || { echo "$label"; exit 0; }
 case "$sdk" in 0.9.37) coroutines_default=0.9.16 ;; *) coroutines_default=0.9.19 ;; esac
 coroutines="${DOTKTX_COROUTINES_VERSION:-$coroutines_default}"
 out="${RETEST_OUT:-$here/../../build/retest}/$label/$repro"
