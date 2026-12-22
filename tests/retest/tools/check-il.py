@@ -18,7 +18,7 @@ Output, one line per method: assembly, method, what is on the stack and what the
   NOT LOADABLE  a class lacks a method of its interface: TypeLoadException when it is first used.
   OTHER         anything else ILVerify reports. Not known to be harmless.
 Nothing is filtered out. A clean result does not prove that the code is right: arithmetic compared at the wrong width,
-suspend calls that run once in a loop and some missing interface methods are valid IL.
+suspend calls or `?: return` expressions that run once in a loop and some missing interface methods are valid IL.
 
 Exit status: 0 everything checked and clean, 1 findings, 2 an assembly could not be checked (with or without findings).
 """
