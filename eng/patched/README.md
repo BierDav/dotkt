@@ -80,8 +80,8 @@ python3 eng/patched/build.py --push    # new build number: push, run the full ga
 - Every branch becomes one merge commit. The script adds up the raised test counts and keeps both sides where two
   branches insert tests at the same place. Other conflicts are decided in `resolutions.txt`; it stops at a new one.
 - `verify` runs the complete gate. The libraries build and run their own tests beside it. `consumer/` is an application
-  that uses all of them. Nothing is published unless the gate succeeds, and the libraries only if that application runs
-  too.
+  that uses all of them. Nothing is published unless the gate succeeds
+  and that application runs.
 - Don't edit the resulting branch. Each build starts from the base again; its commit is tagged `patched-<version>`.
 
 When upstream releases a part of the fixes, try `--base v0.9.42 --without <branches it contains>`. Then change the base
