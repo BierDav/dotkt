@@ -67,8 +67,8 @@ internal fun structuralHash(value: Any, family: Int, storage: StarProjectionType
             if (family == 2) {
                 val entry = element!!
                 val access = equalityEntryAccess(entry.starProjectionRuntimeType())
-                hash += kotlinHashCode(mapEntryPart(access.key, entry, equalityNoArguments)) xor
-                    kotlinHashCode(mapEntryPart(access.value, entry, equalityNoArguments))
+                hash += kotlinHashCode(invokeEquality(access.key, entry, equalityNoArguments)) xor
+                    kotlinHashCode(invokeEquality(access.value, entry, equalityNoArguments))
             } else {
                 val elementHash = kotlinHashCode(element)
                 hash = if (family == 0) 31 * hash + elementHash else hash + elementHash
@@ -185,10 +185,6 @@ private fun openEqualityEnumerator(value: Any, enumerate: StarProjectionMethod):
 
 private val equalityNoArguments = emptyArray<Any?>()
 
-// Equality and hashing read keys and values as Any, where a stored function view is its original object.
-private fun mapEntryPart(method: StarProjectionMethod, receiver: Any, arguments: Array<Any?>): Any? =
-    kotlinFunctionObject(invokeEquality(method, receiver, arguments))
-
 private fun invokeEquality(method: StarProjectionMethod, receiver: Any, arguments: Array<Any?>): Any? = try {
     method.invoke(receiver, arguments)
 } catch (failure: StarProjectionInvocationException) {
@@ -217,47 +213,40 @@ private fun mapStructuralEquals(left: Any, leftView: StarProjectionType, right: 
         while (entries.MoveNext()) {
             val entry = currentEntry.current()!!
             val access = equalityEntryAccess(entry.starProjectionRuntimeType())
-            val original = mapEntryPart(access.key, entry, equalityNoArguments)
-            val key = kotlinFunctionSlot(original, keyType)
+            val key = invokeEquality(access.key, entry, equalityNoArguments)
             if (key === null) {
                 if (!starProjectionTypeAcceptsNull(keyType)) return false
                 // A nullable CLR key slot does not promise native null-key lookup.
                 // Inspect the selected public entry contract for this one value;
                 // authored Kotlin maps keep their own lookup/override semantics.
                 if (left !is KotlinMapDefaultSlots) {
-                    if (!mapHoldsEntry(left, leftView, null, mapEntryPart(access.value, entry, equalityNoArguments))) return false
+                    val enumerateOwn = projectedFamilyEnumeratorMethod(leftView)
+                    val own = openEqualityEnumerator(left, enumerateOwn)
+                    var found = false
+                    try {
+                        val currentOwn = projectedEnumeratorCurrent(own, enumerateOwn)
+                        while (own.MoveNext()) {
+                            val candidate = currentOwn.current()!!
+                            val candidateAccess = equalityEntryAccess(candidate.starProjectionRuntimeType())
+                            if (invokeEquality(candidateAccess.key, candidate, equalityNoArguments) === null) {
+                                if (!kotlinEquals(invokeEquality(candidateAccess.value, candidate, equalityNoArguments),
+                                        invokeEquality(access.value, entry, equalityNoArguments))) return false
+                                found = true
+                                break
+                            }
+                        }
+                    } finally { disposeEnumerator(own) }
+                    if (!found) return false
                     continue
                 }
             } else if (!keyType.isAssignableFrom(key.starProjectionRuntimeType())) return false
             val arguments = arrayOf(key)
-            if (!(invokeEquality(contains, left, arguments) as Boolean)) {
-                // A native map compares function views by identity, while the hash
-                // code and the opposite comparison use the objects behind them.
-                if (key === original || left is KotlinMapDefaultSlots || !mapHoldsEntry(left, leftView, original,
-                        mapEntryPart(access.value, entry, equalityNoArguments))) return false
-                continue
-            }
-            if (!kotlinEquals(mapEntryPart(get, left, arguments),
-                    mapEntryPart(access.value, entry, equalityNoArguments))) return false
+            if (!(invokeEquality(contains, left, arguments) as Boolean)) return false
+            if (!kotlinEquals(invokeEquality(get, left, arguments),
+                    invokeEquality(access.value, entry, equalityNoArguments))) return false
         }
         return true
     } finally { disposeEnumerator(entries) }
-}
-
-/** Finds an entry through the map's public entry contract where its native lookup cannot answer. */
-private fun mapHoldsEntry(map: Any, view: StarProjectionType, key: Any?, value: Any?): Boolean {
-    val enumerate = projectedFamilyEnumeratorMethod(view)
-    val own = openEqualityEnumerator(map, enumerate)
-    try {
-        val current = projectedEnumeratorCurrent(own, enumerate)
-        while (own.MoveNext()) {
-            val candidate = current.current()!!
-            val access = equalityEntryAccess(candidate.starProjectionRuntimeType())
-            if (kotlinEquals(mapEntryPart(access.key, candidate, equalityNoArguments), key))
-                return kotlinEquals(mapEntryPart(access.value, candidate, equalityNoArguments), value)
-        }
-        return false
-    } finally { disposeEnumerator(own) }
 }
 
 // Real emitted stdlib implementations call this from their virtual equals slot.

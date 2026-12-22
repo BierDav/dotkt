@@ -51,7 +51,6 @@ fun <V> replaceEach(list: MutableList<V>, value: V) {
 }
 fun <V> putAndGet(map: MutableMap<String, V>, value: V): V? { map["a"] = value; return map["a"] }
 fun <T> store(array: Array<T>, index: Int, value: T) { array[index] = value }
-fun <T> firstAsAny(array: Array<T>): Any? = array[0]
 
 class ProducerFunction : (Int) -> Int, () -> Int {
     override fun invoke(): Int = 7
