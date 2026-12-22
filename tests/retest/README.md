@@ -78,6 +78,7 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 53 | `is IntArray` and `as? IntArray` accept an array of enums; an array of unsigned numbers counts as the signed one | 53 | broken | **broken** | **broken** |
 | 54 | A suspend lambda that ends in a generic result `T?`, in a function with another return type: `withContext(io) { map[key] } != null`; the same fault as 15 and 19 | 54 | broken | **broken** | **broken** |
 | 55 | A reference to an ordinary function as a suspend function: `flow.onEach(meter::update)`; 55b: to a local function, build error | 55, 55b | broken | **broken** | **broken** |
+| 56 | A suspend override, `open` member or interface default with its own type parameter that makes a suspend call and uses `T?` or builds a `List<T>`: build error | 56; controls 56b | build error | **broken** | **broken** |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** |
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
@@ -89,7 +90,7 @@ argument (16 shapes work on main). A suspend function that returns a nullable en
 `TaskCompletionSource<E>` where `TaskCompletionSource<E?>` is expected, but 15 calls give the right result.
 
 Reported by the ktor port, not reproduced here: `Unconsumed lowering fact on BirCallInstance` for `::suspendMember` of a
-generic class (four shapes work), and `unresolved CIR type generic parameter` for a lambda in a lambda from a reified inline
+generic class (four shapes work; 56 has the same message), and `unresolved CIR type generic parameter` for a lambda in a lambda from a reified inline
 function inside a suspend function (four shapes work; possibly 09g).
 
 The ktor notes' other cases: Int/Long in a captured closure is bug 1. The "missing return" inside one assembly was the
@@ -118,7 +119,7 @@ These stop with an exception at run time: 54, 15 and 19 (value of a suspend lamb
 function), 22 (object read in its own initializer), 16
 (`substring` as `CharSequence`), 17 and 17c (function value, or `@Composable`
 lambda, as `fun interface`), 2 (generic override), 4 (`::f.name`), 29 (`as? SomeEnum`), 30 (serializer of a class with a
-bounded type parameter), 31, 32, 40, 9c, 23, 18 (x64 only). 35 ends the process. These stop the build: 28b, 25, 21, 39, 14, 9a, 9b, 20, 38, 6, 5. 28b is by far the most common of them.
+bounded type parameter), 31, 32, 40, 9c, 23, 18 (x64 only). 35 ends the process. These stop the build: 28b, 56, 25, 21, 39, 14, 9a, 9b, 20, 38, 6, 5. 28b is by far the most common of them.
 
 33 and 33b are silent, but ordinary code is unlikely to hit them: `suspendCoroutine` and `suspendCancellableCoroutine` are safe.
 
@@ -292,11 +293,15 @@ the next builds. The same for 42 with an early exit in a suspend function; the o
 55. `NotImplementedError: … the suspend function value is not a coroutine state machine`. References to suspend functions, function
     values and lambdas work. *Workaround:* a lambda. *Code (from reading it):* `K/BirEmitterLifts.kt:734` asks whether the referenced
     function is suspend, not whether a suspend function is expected. 55b gives one of two build errors, inside or outside a lambda.
+56. `Unconsumed lowering fact on BirCallStatic` or `BirCallInstance`. The Compose port's `suspend-nullable-generic-try` is the same.
+    *Workaround:* `within<Any?> { … } as T?`; for a list, an `ArrayList<Any?>` returned `as List<T>`. A generic helper does not
+    help. *Code (from reading it):* `B/Lowering/Generics/NullableBodyDispatch.Typed.cs` creates `$nullableBody$N` without
+    `Mods.Suspend` and calls it without `SuspendCall`. Unchanged on main at a14aa08d and in build 6.
 
 **Patched build 6** (0.9.42-bierdav.6) against 0.9.41, Linux x64: nothing is worse. Fixed besides what build 5 fixes: 45, 25, 51
 with every shape (51a–51l) and one check of 50 (a variable assigned in a local function). The regressions of build 5 are gone: 41,
 42 (also right where 0.9.41 is not) and the copy of a `Queue`. 45b fails as on 0.9.41, which is intended. Still broken: 2 to 6, 9,
-14 to 23, 29 to 40, 43, 44, 49, 50, 52, 53, and `.name` in 36. NativeAOT collections: the same 46,789 results as with 0.9.41 on the
+14 to 23, 29 to 40, 43, 44, 49, 50, 52 to 56, and `.name` in 36. NativeAOT collections: the same 46,789 results as with 0.9.41 on the
 JIT and with every choice of roots; none differs from the JIT with AotRoots (9c15b8bb). `contains`, `in` and `containsAll` on a
 `HashSet` throw `Missing projected member Contains` without roots for every element type. macOS arm64: all entries that build 6 fixes pass.
 
