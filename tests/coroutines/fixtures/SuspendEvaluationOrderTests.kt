@@ -14,6 +14,7 @@
 import NUnit.Framework.TestAttribute
 import NUnit.Framework.Legacy.ClassicAssert.AreEqual as assertEquals
 import dotkt.support.blockOn
+import kotlin.coroutines.*
 
 // ---- il-coevalorder: `side() + g()` must evaluate the left side effect BEFORE g() runs ----------------------
 val suspendEvaluationSideEffectLog = mutableListOf<String>()
@@ -82,12 +83,23 @@ suspend fun suspendEvaluationUntypedOperandValueBang(): String = suspendEvaluati
 suspend fun suspendEvaluationUntypedOperandFieldBang(): String = suspendEvaluationUntypedOperandHs(suspendEvaluationUntypedOperandSideBox().name!!, suspendEvaluationUntypedOperandSusp())
 suspend fun suspendEvaluationUntypedOperandElvis(): String = suspendEvaluationUntypedOperandHi(suspendEvaluationUntypedOperandSideVal() ?: 0, suspendEvaluationUntypedOperandSusp())
 suspend fun suspendEvaluationUntypedOperandSafeCall(b: SuspendEvaluationUntypedOperandBox?): String = suspendEvaluationUntypedOperandHq(b?.size(), suspendEvaluationUntypedOperandSusp())
-fun suspendEvaluationUntypedOperandHa(a: Any?, b: Int): String = "$a/$b"
-suspend fun suspendEvaluationJoinedOperandElvis(a: Int?, b: Long): String = suspendEvaluationUntypedOperandHa(a ?: b, suspendEvaluationUntypedOperandSusp())
-suspend fun suspendEvaluationJoinedOperandElvisText(a: Int?): String = suspendEvaluationUntypedOperandHa(a ?: "none", suspendEvaluationUntypedOperandSusp())
-suspend fun suspendEvaluationJoinedOperandSafeCall(m: Map<String, Long>?): String = suspendEvaluationUntypedOperandHa(m?.get("a"), suspendEvaluationUntypedOperandSusp())
+
+// ---- a conditional whose two arms differ in type, held in a spill field while the coroutine is suspended ------
+private var suspendEvaluationJoinedOperandResume: Continuation<Int>? = null
+private suspend fun suspendEvaluationJoinedOperandSusp(): Int = suspendCoroutine { suspendEvaluationJoinedOperandResume = it }
+private fun <T> suspendEvaluationJoinedOperandDrive(block: suspend () -> T): T {
+    val results = mutableListOf<Result<T>>()
+    block.startCoroutine(Continuation(EmptyCoroutineContext) { results.add(it) })
+    assertEquals(0, results.size)              // really suspended, not completed synchronously
+    suspendEvaluationJoinedOperandResume!!.resume(2)
+    return results.single().getOrThrow()
+}
+fun suspendEvaluationJoinedOperandHa(a: Any?, b: Int): String = "$a/$b"
+suspend fun suspendEvaluationJoinedOperandElvis(a: Int?, b: Long): String = suspendEvaluationJoinedOperandHa(a ?: b, suspendEvaluationJoinedOperandSusp())
+suspend fun suspendEvaluationJoinedOperandElvisText(a: Int?): String = suspendEvaluationJoinedOperandHa(a ?: "none", suspendEvaluationJoinedOperandSusp())
+suspend fun suspendEvaluationJoinedOperandSafeCall(m: Map<String, Long>?): String = suspendEvaluationJoinedOperandHa(m?.get("a"), suspendEvaluationJoinedOperandSusp())
 suspend fun suspendEvaluationJoinedOperandInlined(m: Map<String, Long>?): Long? = run {
-    suspendEvaluationUntypedOperandSusp()
+    suspendEvaluationJoinedOperandSusp()
     m?.get("a")
 }
 
@@ -223,14 +235,14 @@ class SuspendEvaluationOrderTests {
 
     @TestAttribute
     fun joinOfDifferentTypesBeforeSuspension() {
-        assertEquals("1/2", blockOn { suspendEvaluationJoinedOperandElvis(1, 4294967296L) })
-        assertEquals("4294967296/2", blockOn { suspendEvaluationJoinedOperandElvis(null, 4294967296L) })
-        assertEquals("1/2", blockOn { suspendEvaluationJoinedOperandElvisText(1) })
-        assertEquals("none/2", blockOn { suspendEvaluationJoinedOperandElvisText(null) })
-        assertEquals("4294967301/2", blockOn { suspendEvaluationJoinedOperandSafeCall(mapOf("a" to 4294967301L)) })
-        assertEquals("null/2", blockOn { suspendEvaluationJoinedOperandSafeCall(null) })
-        assertEquals(4294967301L, blockOn { suspendEvaluationJoinedOperandInlined(mapOf("a" to 4294967301L)) })
-        assertEquals(null, blockOn { suspendEvaluationJoinedOperandInlined(null) })
+        assertEquals("1/2", suspendEvaluationJoinedOperandDrive { suspendEvaluationJoinedOperandElvis(1, 4294967296L) })
+        assertEquals("4294967296/2", suspendEvaluationJoinedOperandDrive { suspendEvaluationJoinedOperandElvis(null, 4294967296L) })
+        assertEquals("1/2", suspendEvaluationJoinedOperandDrive { suspendEvaluationJoinedOperandElvisText(1) })
+        assertEquals("none/2", suspendEvaluationJoinedOperandDrive { suspendEvaluationJoinedOperandElvisText(null) })
+        assertEquals("4294967301/2", suspendEvaluationJoinedOperandDrive { suspendEvaluationJoinedOperandSafeCall(mapOf("a" to 4294967301L)) })
+        assertEquals("null/2", suspendEvaluationJoinedOperandDrive { suspendEvaluationJoinedOperandSafeCall(null) })
+        assertEquals(4294967301L, suspendEvaluationJoinedOperandDrive { suspendEvaluationJoinedOperandInlined(mapOf("a" to 4294967301L)) })
+        assertEquals(null, suspendEvaluationJoinedOperandDrive { suspendEvaluationJoinedOperandInlined(null) })
     }
 
     @TestAttribute
