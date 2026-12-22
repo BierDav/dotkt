@@ -36,4 +36,12 @@ class FunctionValueThroughGenericTests {
         val sink = object : CallbackSink { override fun put(f: ((Int) -> Int)?) = call(f) }
         check(sink.put(next.takeIf { on }) == 2)
     }
+
+    @TestAttribute
+    fun membersInheritedFromTwoInterfacesTakeTheResultOfAGenericCall() {
+        val text: (Int?) -> String = { "got $it" }
+        val taker = joinedTaker()
+        check(taker.take(3, text.takeIf { on }) == "got 3" && taker.take(3, text.keepIf(on)) == "got 3")
+        check(taker.take(3, text.takeIf { !on }) == "none" && taker.take(3, text) == "got 3")
+    }
 }
