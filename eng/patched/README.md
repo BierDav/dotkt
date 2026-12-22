@@ -9,15 +9,15 @@ All packages of build N end in `-bierdav.N`. Use one N everywhere.
 
 | Package | This build | Published version it replaces |
 |---|---|---|
-| `DotKt.Sdk`, `.Sdk.Mpp`, `.Toolchain`, `.Stdlib`, `.Templates` | `0.9.42-bierdav.0` | 0.9.41 |
-| `DotKtX.AtomicFU` | `0.9.22-bierdav.0` | 0.9.21 |
-| `DotKtX.Coroutines` | `0.9.20-bierdav.0` | 0.9.19 |
-| `DotKtX.AndroidX.Annotation`, `.Collection`, `.Compose.Runtime`, `.Compose.Runtime.Annotation` | `0.1.7-bierdav.0` | 0.1.6 |
-| `DotKtX.Serialization.Core`, `.Json` | `0.1.1-bierdav.0` | 0.1.0 |
+| `DotKt.Sdk`, `.Sdk.Mpp`, `.Toolchain`, `.Stdlib`, `.Templates` | `0.9.42-bierdav.2` | 0.9.41 |
+| `DotKtX.AtomicFU` | `0.9.22-bierdav.2` | 0.9.21 |
+| `DotKtX.Coroutines` | `0.9.20-bierdav.2` | 0.9.19 |
+| `DotKtX.AndroidX.Annotation`, `.Collection`, `.Compose.Runtime`, `.Compose.Runtime.Annotation` | `0.1.7-bierdav.2` | 0.1.6 |
+| `DotKtX.Serialization.Core`, `.Json` | `0.1.1-bierdav.2` | 0.1.0 |
 | `DotKtX.AndroidX.Compose.Compiler` | not rebuilt; 2.4.21 from upstream's feed | |
 
 These versions satisfy `>= 0.9.41` and sort below the next upstream release and its release candidates
-(`0.9.42-bierdav.1` < `0.9.42-rc1` < `0.9.42`). A fourth number (`0.9.41.1`) is not possible: the assembly version is
+(`0.9.42-bierdav.2` < `0.9.42-rc1` < `0.9.42`). A fourth number (`0.9.41.1`) is not possible: the assembly version is
 the package version plus `.0`.
 
 DotKt 0.9.x has no stable binary interface. The packages depend on the exact `DotKt.Stdlib` they were built with, so
@@ -31,7 +31,7 @@ not be mixed in. A leftover shows up as NU1107, NU1605 or NU1608 on restore.
    never replaced or removed.
 
    ```bash
-   gh release download ci-clr-patched-sdk -R BierDav/dotkt -D patched-feed -p '*-bierdav.0.nupkg'
+   gh release download ci-clr-patched-sdk -R BierDav/dotkt -D patched-feed -p '*-bierdav.2.nupkg'
    ```
 
    Without `gh`: `https://github.com/BierDav/dotkt/releases/download/ci-clr-patched-sdk/<id>.<version>.nupkg`.
