@@ -1,5 +1,5 @@
 # Source commits in BierDav/dotktx.<name>, branch clr/patched. Written by build.py.
-atomicfu -
-coroutines -
-compose -
-serialization -
+atomicfu 24bd4f5042036d8882ea86216fbf3378e54eddf9
+coroutines 47261a10fb74b9dfaf6b8907644cd9c41f936a36
+compose afbbdcb000b8698930f8883941639b65d1533f7f
+serialization 29ce51621c6cabb36307188d27bac5711eeec90f
