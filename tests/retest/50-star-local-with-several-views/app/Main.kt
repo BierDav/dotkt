@@ -10,7 +10,11 @@ fun raw(): MutableList<*> = (RawList() as Any) as MutableList<*>
 @Suppress("UNCHECKED_CAST") fun castOf(source: Any): Any? { val x: MutableList<*> = source as MutableList<Any?>; return x[0] }
 fun throughVal(source: MutableList<Any?>): Any? { val x: MutableList<*> = source; return x[0] }
 fun lambda(source: MutableList<Any?>): Any? { val x: MutableList<*> = source; val read = { x[0] }; return read() }
-fun localFunction(source: MutableList<Any?>): Any? { val x: MutableList<*> = source; fun read() = x[0]; return read() }
+fun localFunction(source: MutableList<Any?>): Any? {
+    val x: MutableList<*> = source
+    fun read(): Any? = x[0]
+    return read()
+}
 fun objectExpression(source: MutableList<Any?>): Any? {
     val x: MutableList<*> = source
     val reader = object { fun read(): Any? = x[0] }
