@@ -8,6 +8,8 @@ Alone.kt   one function per basic operation and view, `alone_<n>`. A host that c
            program does: ilc trims the whole program, so in the big one an operation can keep a member that another one needs.
 alone.txt  <n> <view> <operation>, one line per function
 
+Receivers declared as HashSet or LinkedHashSet, and sets of function values, are in DIRECT.
+
 Views: S/I/L = List<String>/<Int>/<enum>, X = List<*>, N = List<Any?>, G = List<T> in a generic function.
 """
 import os, sys
@@ -478,12 +480,29 @@ for view, elements in (('S', 'S'), ('X', 'SI'), ('G', 'SI')):
     functions('Iterable', view, it, few, elements)
     functions('Collection', view, co, few, elements)
 
+# Receivers that are declared as a class, and sets of function values: <static type>, <receiver>, <operation>, <expression>
+DIRECT = []
+for t, a, d in (('String', '"a"', '"d"'), ('Int', '7', '10'), ('Level', 'Level.A', 'Level.D'), ('(Int) -> Int', 'plusOne', 'plusTwo'), ('(Int) -> Int', 'adder', 'plusTwo')):
+    of = f'{t} from a class' if a == 'adder' else t
+    for cls in ('HashSet', 'LinkedHashSet'):
+        for op, body in (('contains', f'"${{v.contains({a})}} ${{v.contains({d})}}"'), ('in', f'"${{{a} in v}} ${{{d} in v}}"'), ('containsAll', f'v.containsAll(listOf<{t}>({a}))'),
+                         ('remove', f'"${{v.remove({a})}} ${{v.size}}"'), ('add', f'"${{v.add({a})}} ${{v.add({d})}}"')):
+            DIRECT.append((f'{cls}<{t}>', f'{cls}(listOf) {of}', op, f'val v = {cls}<{t}>(listOf<{t}>({a})); {body}'))
+    DIRECT.append((f'Set<{t}>', f'HashSet(listOf) {of}', 'contains', f'val v: Set<{t}> = HashSet<{t}>(listOf<{t}>({a})); "${{v.contains({a})}} ${{v.contains({d})}}"'))
+    DIRECT.append((f'HashSet<{t}>', f'HashSet(Queue) {of}', 'contains', f'val q = {NET}Queue<{t}>(); val e: {t} = {a}; q.Enqueue(e); "${{HashSet<{t}>(q as Collection<{t}>).contains(e)}}"'))
+    DIRECT.append((f'.NET HashSet<{t}>', of, 'Contains', f'val v = {NET}HashSet<{t}>(); val e: {t} = {a}; v.Add(e); "${{v.Contains(e)}}"'))
+
 for name, parts in files.items():
     open(f'{out}/{name}', 'w').write(HEAD + '\n'.join(parts))
 
 main = HEAD + '''import System.Console
 
 enum class Level { Z, A, B, C, D }
+
+val plusOne: (Int) -> Int = { it + 1 }
+val plusTwo: (Int) -> Int = { it + 2 }
+class Adder(private val n: Int) : (Int) -> Int { override fun invoke(p1: Int) = p1 + n }
+val adder = Adder(3)
 
 class R<V>(val name: String, val make: () -> V)
 class MyList<T>(private val items: Array<T>) : AbstractList<T>() {
@@ -518,9 +537,10 @@ fun text(f: () -> Any?): String = try {
 
 fun main(args: Array<String>) {
     if (args.size > 0) start = args[0].toInt()
-''' + ''.join(f'    part{i // 40}()\n' for i in range(0, len(calls), 40)) + '    println("END")\n}\n\n'
+''' + ''.join(f'    part{i // 40}()\n' for i in range(0, len(calls), 40)) + '    direct()\n    println("END")\n}\n\n'
 for i in range(0, len(calls), 40):
     main += f'fun part{i // 40}() {{\n' + ''.join(f'    {c}\n' for c in calls[i:i + 40]) + '}\n\n'
+main += 'fun direct() {\n' + ''.join(f'    op("{t} | {op}", "{receiver}") {{ {body} }}\n' for t, receiver, op, body in DIRECT) + '}\n'
 open(f'{out}/Main.kt', 'w').write(main)
 
 # ---- one operation per program
@@ -567,6 +587,11 @@ for (kind, receiver), names in BASIC.items():
                 alone += f'    println(text {{ work_{n}({close(source, args)}{cast}, {a}, {b}, {c}, {d}{f", {vv}, {w}" if is_map else ""}) }})\n'
             alone += '}\n\n'
             index.append(f'{n}\t{static}\t{op}')
+for static, receiver, op, body in DIRECT:
+    if op != 'contains' and op != 'Contains': continue
+    n = len(index)
+    alone += f'fun alone_{n}() {{\n    println(text {{ {body} }})\n}}\n\n'
+    index.append(f'{n}\t{static}\t{op} on {receiver}')
 open(f'{out}/Alone.kt', 'w').write(alone)
 open(f'{out}/alone.txt', 'w').write('\n'.join(index) + '\n')
 print(f'{len(calls)} calls, {sum(len(p) for p in files.values())} functions, {len(index)} single programs')
