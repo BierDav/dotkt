@@ -4,8 +4,48 @@ using DotKt.Cir;
 
 static partial class NullableTvErasureCallRealign
 {
+    // An erased function value enters every kind of declared slot in the carrier of the lowered bodies.
+    // A suspend function has its own representation and keeps its type.
+    static void FunctionSlotsStateTheirCarrier()
+    {
+        var integer = new TypeNode.Fqn("kotlin.Int");
+        var erased = new TypeNode.Fqn("object");
+        TypeNode carrier = new TypeNode.Nullable(new TypeNode.Fn(false, erased, [erased]));
+        foreach (var (declared, expected) in new (TypeNode, TypeNode)[] {
+            (new TypeNode.Nullable(new TypeNode.Fn(false, integer, [integer])), carrier),
+            (new TypeNode.Nullable(new TypeNode.Fn(true, integer, [integer])), null) })
+        {
+            var target = expected ?? declared;
+            BirLocal Value() => new() { Name = "value", Sty = erased };
+            var accept = new BirFunctionDeclaration { Name = "accept", DeclarationId = "accept-id", Static = true,
+                Ret = new TypeNode.Fqn("void"), Params = new[] { new BirParameter { Name = "callback", Type = declared } } };
+            var holder = new BirClassDefinition { Name = "Holder", Kind = "class",
+                Fields = new[] { new BirFieldDeclaration { Name = "callback", Type = declared } },
+                Ctors = new[] { new BirConstructor { DeclarationId = "holder-ctor",
+                    Params = new[] { new BirParameter { Name = "callback", Type = declared } } } } };
+            var call = new BirCallStatic { Method = "accept", Args = new IBirExpression[] { Value() },
+                Target = BirStaticTarget.Kotlin("accept-id", ownerType: new TypeNode.Fqn("Facade")) };
+            var construction = new BirNew { Type = new TypeNode.Fqn("Holder"), ConstructorDeclarationId = "holder-ctor", Args = new IBirExpression[] { Value() } };
+            var store = new BirSetField { OwnerType = new TypeNode.Fqn("Holder"), Name = "callback",
+                Recv = new BirLocal { Name = "holder" }, Value = Value() };
+            LocalFieldDefinitions.Select(store, holder.Fields.Value[0]);
+            var caller = new BirFunctionDeclaration { Name = "use", DeclarationId = "use-id", Static = true, Ret = new TypeNode.Fqn("void"),
+                Params = new[] { new BirParameter { Name = "value", Type = erased } },
+                Body = new IBirStatement[] { new BirExpressionStatement { Expr = call }, new BirExpressionStatement { Expr = construction }, store } };
+            var file = new BirFileDeclaration { FileClass = "Facade", Methods = new[] { accept, caller },
+                Types = new IBirTypeDeclaration[] { holder } };
+            var index = CollectDeclaredMemberRets([file]);
+            ApplySourceUses(file, index, type => type == integer, null);
+            foreach (var (slot, value) in new[] { ("parameter", call.Args.Value[0]), ("constructor", construction.Args.Value[0]),
+                ("field", store.Value.Value) })
+                if (value is not BirCast { Type.Value: var actual } || actual != target)
+                    throw new InvalidOperationException("Typed nullable source-use flow: a function-typed " + slot + " lost its carrier");
+        }
+    }
+
     internal static void SelfTestSourceUses()
     {
+        FunctionSlotsStateTheirCarrier();
         var integer = new TypeNode.Fqn("kotlin.Int");
         var text = new TypeNode.Fqn("kotlin.String");
         var erased = new TypeNode.Fqn("object");
@@ -93,7 +133,8 @@ static partial class NullableTvErasureCallRealign
         ApplySourceUses(file, index, type => type.Name == "kotlin.Int", null);
         Require(file.StructurallyEquals(once), "source-use flow is not idempotent");
         SourceUseFixedConsumersSelfTest();
-        SourceUseDelegateConstructionSelfTest();
+        SourceUseDelegateConstructionSelfTest(suspend: false);
+        SourceUseDelegateConstructionSelfTest(suspend: true);
         SourceUseSuspendBodySelfTest();
         SourceUseVisibilitySelfTest();
         SourceUseReferencedOwnerSelfTest();
@@ -374,17 +415,19 @@ static partial class NullableTvErasureCallRealign
         if (!file.StructurallyEquals(once)) throw new InvalidOperationException("Typed fixed consumer flow is not idempotent");
     }
 
-    static void SourceUseDelegateConstructionSelfTest()
+    static void SourceUseDelegateConstructionSelfTest(bool suspend)
     {
         var integer = new TypeNode.Fqn("kotlin.Int");
         var nullable = new TypeNode.Nullable(integer);
         var erased = new TypeNode.Fqn("object");
         var text = new TypeNode.Fqn("kotlin.String");
-        var natural = new TypeNode.Fn(false, text, new TypeNode[] { nullable });
-        var expected = new TypeNode.Fn(false, text, new TypeNode[] { erased });
+        var natural = new TypeNode.Fn(suspend, text, new TypeNode[] { nullable });
+        // An ordinary function slot states its carrier. A suspend function keeps its type, with T? erased.
+        var expected = suspend ? new TypeNode.Fn(true, text, new TypeNode[] { erased })
+            : new TypeNode.Fn(false, erased, new TypeNode[] { new TypeNode.Nullable(erased) });
         var declaration = new BirFunctionDeclaration { Name = "accept", DeclarationId = "accept-id", Static = true,
             Ret = new TypeNode.Fqn("void"), TypeParams = new[] { new BirTypeParameter { Name = "T" } },
-            Params = new[] { new BirParameter { Name = "action", Type = new TypeNode.Fn(false, text,
+            Params = new[] { new BirParameter { Name = "action", Type = new TypeNode.Fn(suspend, text,
                 new TypeNode[] { new TypeNode.Nullable(new TypeNode.Tv("method", 0)) }) } } };
         var selected = new BirNewDelegate { Method = "target", FuncType = natural, Sig = new TypeNode[] { nullable } };
         var generated = new BirNewDelegate { Method = "generated", FuncType = natural };
