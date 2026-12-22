@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Bug 2 on the real code: build Compose AnimationCore from BierDav/dotktx.compose and run its animation smoke test.
+#   compose-animation.sh <sdk-version> <work-dir>
+set -euo pipefail
+sdk="$1"; work="$2"
+case "$sdk" in 0.9.37) co=0.9.16; af=0.9.17 ;; *) co=0.9.19; af=0.9.21 ;; esac
+[[ -d "$work/.git" ]] || git clone -q --depth 1 -b clr/compose-ui https://github.com/BierDav/dotktx.compose "$work"
+cd "$work"
+sed -i.bak -E "s/(\"DotKt\.Sdk(\.Mpp)?\": )\"[^\"]*\"/\1\"$sdk\"/" global.json
+sed -i.bak -E -e "s|(<DotKtXAtomicFUVersion>)[^<]*|\1[$af]|" -e "s|(<DotKtXCoroutinesVersion>)[^<]*|\1[$co]|" Directory.Build.props
+export MSBUILDDISABLENODEREUSE=1
+dotnet build tests/ui-base-smoke/animation/animation-smoke.ktproj -c Release -v m 2>&1 | tee build.log | grep -E ' error |bir2cir: |ilemit: ' | grep -vE 'collapse|lowered' | sort -u | cut -c1-600 | head -30 || true
+dll="$(find artifacts/bin -name animation-smoke.dll -path '*net10.0*' | grep -v ref | head -1)"
+[[ -n "$dll" ]] || { echo "BUILD FAILED"; exit 1; }
+dotnet "$dll" 2>&1 | tee run.log

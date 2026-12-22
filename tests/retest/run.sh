@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Build and run one repro against one DotKt SDK, and write a one-line verdict.
+#   tests/retest/run.sh <repro> [sdk-version]      (default 0.9.41)
+# Environment: DOTKTX_COROUTINES_VERSION, DOTKT_LOCAL_FEED (a `make pack` feed used for DotKt.*), RETEST_OUT.
+# Exit 0: every check passed (the bug is gone). Exit 1: the bug is still there (build error or failed check).
+set -uo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+repro="${1:?usage: run.sh <repro> [sdk-version]}"
+sdk="${2:-0.9.41}"
+label="$sdk${DOTKT_LOCAL_FEED:+-local}"
+case "$sdk" in 0.9.37) coroutines_default=0.9.16 ;; *) coroutines_default=0.9.19 ;; esac
+coroutines="${DOTKTX_COROUTINES_VERSION:-$coroutines_default}"
+out="${RETEST_OUT:-$here/../../build/retest}/$label/$repro"
+rm -rf "$out"; mkdir -p "$out/src"; out="$(cd "$out" && pwd)"
+cp -R "$here/$repro/." "$out/src/"; cp "$here/Directory.Build.props" "$out/src/"
+[[ -d "$out/src/app" ]] && cp "$here/_shared/Check.kt" "$out/src/app/"
+
+local_source=''; local_map=''; dotkt_pattern='<package pattern="DotKt.*" />'
+if [[ -n "${DOTKT_LOCAL_FEED:-}" ]]; then
+	# The packed SDK reuses a released version number: keep it out of the shared package cache.
+	export NUGET_PACKAGES="${NUGET_PACKAGES:-$out/../packages}"
+	local_source="<add key=\"local\" value=\"$DOTKT_LOCAL_FEED\" />"
+	local_map='<packageSource key="local"><package pattern="DotKt.*" /></packageSource>'; dotkt_pattern=''
+fi
+cat > "$out/src/nuget.config" <<XML
+<configuration>
+  <packageSources><clear />$local_source
+    <add key="dotkt" value="https://dotkt.utatane.dev/nuget/index.json" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping><clear />$local_map
+    <packageSource key="dotkt">$dotkt_pattern<package pattern="DotKtX.*" /></packageSource>
+    <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+  </packageSourceMapping>
+</configuration>
+XML
+cat > "$out/src/global.json" <<JSON
+{ "msbuild-sdks": { "DotKt.Sdk": "$sdk", "DotKt.Sdk.Mpp": "$sdk" } }
+JSON
+
+export MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+cd "$out/src/app"
+if ! dotnet build -c Release -v m -o "$out/bin" "-p:DotKtXCoroutinesVersion=$coroutines" > "$out/build.log" 2>&1; then
+	phase=build
+	detail="$(grep -E 'error|bir2cir:|ilemit:|Unhandled|Exception' "$out/build.log" | grep -vE '^ *[0-9]+ Error|MSB3073.*exited|warning|ref-reader collapse|bir2cir: lowered' | sort -u | head -4 | sed -E "s|$out/src/||g; s/ \[[^]]*ktproj\]$//")"
+	[[ -n "$detail" ]] || detail="$(tail -5 "$out/build.log")"
+	status=BROKEN
+else
+	phase=run
+	perl -e 'alarm shift; exec @ARGV' 60 dotnet "$out/bin/app.dll" > "$out/run.log" 2>&1; code=$?
+	if [[ $code == 0 ]] && grep -q '^ALL PASS' "$out/run.log"; then status=FIXED; detail="$(grep -c ^PASS "$out/run.log") checks pass"
+	else status=BROKEN; detail="exit $code; $(grep -E '^FAIL|Unhandled|Exception' "$out/run.log" | head -4)"; fi
+fi
+printf '%s\t%s\t%s\t%s\t%s\n' "$repro" "$label" "$status" "$phase" "$(printf %s "$detail" | tr '\t\n' '  ' | cut -c1-900)" | tee "$out/result.tsv"
+[[ $status == FIXED ]]
