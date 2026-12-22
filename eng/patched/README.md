@@ -66,7 +66,8 @@ python3 eng/patched/build.py --push    # new build number: push, run the full ga
 ```
 
 - Every branch becomes one merge commit. The script adds up the raised test counts and keeps both sides where two
-  branches insert tests at the same place. It stops at any other conflict.
+  branches insert tests at the same place. Other conflicts are decided in `resolutions.txt`; it stops at a new one.
 - `verify` runs the complete gate. The libraries build and run their own tests beside it, from the commits in
-  `libraries.txt`. Nothing is published unless the gate succeeds.
+  `libraries.txt`. `consumer/` is an application that uses all of them. Nothing is published unless the gate succeeds,
+  and the libraries only if that application runs too.
 - The branch is not meant to be edited. Each build is rebuilt from the tag; its commit is tagged `patched-0.9.42-bierdav.N`.
