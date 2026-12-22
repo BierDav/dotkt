@@ -7,5 +7,10 @@ fun show(x: Any): String = when (x) {
 }
 
 fun main() {
-    println(show(arrayOf(Level.A, Level.B)))
+    val levels: Any = arrayOf(Level.A, Level.B)
+    println(show(levels))
+    println((levels as? IntArray)?.size)
+
+    val unsigned: Any = uintArrayOf(4000000000u)
+    println(unsigned is IntArray)
 }
