@@ -22,7 +22,10 @@ if [[ "$mode" == build ]]; then
   <packageSourceMapping><clear /><packageSource key="dotkt"><package pattern="DotKt.*" /></packageSource><packageSource key="nuget.org"><package pattern="*" /></packageSource></packageSourceMapping>
 </configuration>
 XML
-	echo "<Project Sdk=\"DotKt.Sdk/$sdk\"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>" > "$work/app/app.ktproj"
+	mkdir -p "$work/sets"
+	echo 'namespace Sets; public class CsSet<T> : System.Collections.Generic.HashSet<T> { }' > "$work/sets/CsSet.cs"
+	echo '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>' > "$work/sets/sets.csproj"
+	echo "<Project Sdk=\"DotKt.Sdk/$sdk\"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup><ProjectReference Include=\"../sets/sets.csproj\" /></ItemGroup></Project>" > "$work/app/app.ktproj"
 	(cd "$work/app" && dotnet build -c Release -v m -o "$work/bin") > "$work/build.log" 2>&1 || { grep -E 'error|bir2cir:|ilemit:' "$work/build.log" | grep -v lowered | sort -u | head -5 | cut -c1-400; exit 2; }
 	mkdir -p "$work/jit"
 	cat > "$work/jit/Program.cs" <<'CS'
