@@ -20,7 +20,7 @@ Output, one line per method: assembly, method, what is on the stack and what the
 Nothing is filtered out. A clean result does not prove that the code is right: arithmetic compared at the wrong width,
 suspend calls that run once in a loop and some missing interface methods are valid IL.
 
-Exit status: 0 clean, 1 findings, 2 an assembly could not be checked.
+Exit status: 0 everything checked and clean, 1 findings, 2 an assembly could not be checked (with or without findings).
 """
 import collections, concurrent.futures, hashlib, os, pathlib, re, shutil, subprocess, sys
 
@@ -51,6 +51,8 @@ def framework():
     found = re.findall(r'^Microsoft\.NETCore\.App (\d+)\.(\d+)\.(\d+)\S* \[(.*)\]$', lines, re.M)
     if not found: fail('dotnet lists no Microsoft.NETCore.App runtime')
     major, minor, patch, root = max(found, key=lambda f: tuple(map(int, f[:3])))
+    # The ilverify launcher looks for .NET only in DOTNET_ROOT and the default places, not in the PATH.
+    if not pathlib.Path(ENV.get('DOTNET_ROOT') or '/nonexistent').is_dir(): ENV['DOTNET_ROOT'] = str(pathlib.Path(root).parents[1])
     return next(pathlib.Path(root).glob(f'{major}.{minor}.{patch}*'))
 
 
@@ -119,9 +121,11 @@ def main():
                 print(f'{kind:<13} {dll.name}  {method}\n{"":<13} {detail}' + (f'  ({count} places)' if count > 1 else ''))
             for problem in problems[:3]: print(f'NOT CHECKED   {dll}: {problem}')
             failed += bool(problems)
-    print(f'{len(dlls)} assemblies: ' + (', '.join(f'{n} {k.lower()}' for k, n in totals.items()) or 'no findings')
-          + (f'; {failed} not fully checked' if failed else ''))
+    summary = [f'{n} {k.lower()}' for k, n in totals.items()]
+    if failed: summary.insert(0, f'{failed} NOT CHECKED, the result is incomplete')
+    print(f'{len(dlls)} assemblies: ' + (', '.join(summary) or 'no findings'))
     sys.exit(2 if failed else 1 if totals else 0)
 
 
-main()
+try: main()
+except Exception as error: fail(f'{type(error).__name__}: {error}')   # never exit 1, which means findings
