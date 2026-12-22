@@ -899,8 +899,10 @@ not choose boxing or infer identity semantics from operand types. Homogeneous
 comparisons retain the documented physical comparison contract (§5a-bis in
 `dotkt-semantics.md`).
 
-Mixed numeric `binOp` operands receive explicit `conv` nodes in bir2cir once their
-physical types are final; ilemit does not select or widen operand types. Small
+A `binOp` has no result slot; an arithmetic result has its left operand's type.
+Lowering a `primitiveOperation` therefore converts a receiver narrower than the
+declared `ret` (`Int + Long`) immediately. The remaining mixed numeric `binOp`
+operands receive explicit `conv` nodes in bir2cir once their physical types are final; ilemit does not select or widen operand types. Small
 integer storage types use the CLR Int32 evaluation-stack category. Shift operands
 retain their value width and Int32 distance rather than a shared arithmetic width.
 
