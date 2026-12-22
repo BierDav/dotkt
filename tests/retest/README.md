@@ -14,14 +14,14 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 
 | # | Bug | Repro | 0.9.37 | 0.9.41 | main |
 |---|---|---|---|---|---|
-| 1 | Arithmetic with a narrower left operand, compared directly | 01a, 01c, 01d | broken | **broken** | **broken** |
+| 1 | Arithmetic with a narrower left operand, compared directly (tmyt/dotkt#2631) | 01a, 01c, 01d | broken | **broken** | **broken** |
 | 2 | Covariant generic override (vectorize), see below for the trigger | 02e, 02g, 02h, 02f (across assemblies) | broken | **broken** | **broken** |
 | 3 | Extension property on `CharSequence` | 03a, 03b | build error | **broken, worse: garbage or crash** | **broken** |
 | 4 | `.name` on a function reference: direct, local, parameter, after a generic call | 04a, 04b, 04c, 04e | broken | **broken** | **broken** |
 | 5 | expect subclass checked against an actual-only abstract member | 05 | broken | **broken** | **broken** |
 | 6 | Default argument reads another assembly's internal companion | 06 | broken | **broken** | **broken** |
-| 7 | `Int? ?: Int?`, `"${intOrNull ?: "??"}"` (LocalDateTime.parse) | 07 | broken | **broken** | **broken** |
-| 8 | Suspend call in `try` in a loop runs once (GetContextAsync loop) | 08e, 08d, 08c | broken | **broken** | **broken** |
+| 7 | `Int? ?: Int?`, `"${intOrNull ?: "??"}"` (LocalDateTime.parse) (tmyt/dotkt#2632) | 07 | broken | **broken** | **broken** |
+| 8 | Suspend call in `try` in a loop runs once (GetContextAsync loop) (tmyt/dotkt#2624) | 08e, 08d, 08c | broken | **broken** | **broken** |
 | 9a | Imported inline suspend fun with a capturing lambda (suspendCancellableCoroutine) | 09f, 09a | broken | **broken** | **broken** |
 | 9b | Inline suspend fun, lambda reads an imported generic class's property (sleepWhile) | 09g | broken | **broken** | **broken** |
 | 9c | Constructor reference to a private nested class | 09c | broken | **broken** | **broken** |
@@ -39,14 +39,14 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 21 | `for` over a .NET type that is `IEnumerable<KeyValuePair<K, V>>` | 21 | works | **broken, regression** | **broken** |
 | 22 | Initializer of an `object` or companion runs code that reads the same object, also in a default argument (every `AnimatedContent`) | 22 | broken | **broken** | **broken** |
 | 23 | Class implementing `MutableMap.MutableEntry<String, V>`, one argument fixed and one generic | 23 | broken | **broken** | **broken** |
-| 24 | `x?.genericCall()` that returns a nullable number or Boolean (`map?.get(k)`), see below for the rule | 24 | broken | **broken** | **broken** |
-| 24b | The same with a nullable function value: `f?.invoke(3)` that returns `Int?` or `Long?` | 24b | broken | **broken** | **broken** |
+| 24 | `x?.genericCall()` that returns a nullable number or Boolean (`map?.get(k)`), see below for the rule (tmyt/dotkt#2632) | 24 | broken | **broken** | **broken** |
+| 24b | The same with a nullable function value: `f?.invoke(3)` that returns `Int?` or `Long?` (tmyt/dotkt#2632) | 24b | broken | **broken** | **broken** |
 | 25 | `a.containsAll(b.map { … })`: an argument computed by an inline function | 25 | works | **broken, regression** | **broken** |
-| 26 | `nullableEnum!!.ordinal` and comparisons with it, always 1 | 26 | broken | **broken** | **broken** |
-| 26b | The same in code from the Compose plugin: enum parameters that are nullable or have a default | 26b | not run | **broken** | BLOCKED |
-| 27 | `finally` skipped or run twice when another thread resumes the coroutine very early | 27 | broken | **broken** | **broken** |
-| 28 | Suspend function: `?: return`, `?: throw`, `!!` in a `for` over a range or an array run once, before the loop | 28 | broken | **broken** | **broken** |
-| 28b | The same when the expression uses the loop variable (also `repeat { … return … }`): build error | 28b | broken | **broken** | **broken** |
+| 26 | `nullableEnum!!.ordinal` and comparisons with it, always 1 (tmyt/dotkt#2633) | 26 | broken | **broken** | **broken** |
+| 26b | The same in code from the Compose plugin: enum parameters that are nullable or have a default (tmyt/dotkt#2633) | 26b | not run | **broken** | BLOCKED |
+| 27 | `finally` skipped or run twice when another thread resumes the coroutine very early (tmyt/dotkt#2634) | 27 | broken | **broken** | **broken** |
+| 28 | Suspend function: `?: return`, `?: throw`, `!!` in a `for` over a range or an array run once, before the loop (tmyt/dotkt#2637) | 28 | broken | **broken** | **broken** |
+| 28b | The same when the expression uses the loop variable (also `repeat { … return … }`): build error (tmyt/dotkt#2637) | 28b | broken | **broken** | **broken** |
 | 29 | `x as? SomeEnum`, also for .NET enums | 29 | broken | **broken** | **broken** |
 | 30 | `@Serializable class C<T : Bound>`: the generated serializer has no bound | 30 | not run | **broken** | BLOCKED |
 | 31 | `x?.Value` on a .NET getter that returns `[MaybeNull] T`, with a primitive `T` (`ThreadLocal<Int>`, `AsyncLocal<Int>`) | 31 | broken | **broken** | **broken** |
@@ -66,14 +66,14 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 42 | `stackBuffer { }` as a later operand of an expression | 42 | not run | **broken** | not run |
 | 43 | A nullable Kotlin function passed to a .NET delegate parameter: build error | 43a, 43b | build error | **broken** | **broken** |
 | 44 | Any function value passed to a parameter `Function<*>` or `Function<*>?` | 44 | broken | **broken** | **broken** |
-| 45 | An object of a class that implements a function type: passed to star-projected members, erased writes, `remove` | 45 | partly: star-projected members work | **broken, regression** | **broken** |
+| 45 | An object of a class that implements a function type: passed to star-projected members, erased writes, `remove` (tmyt/dotkt#2636) | 45 | partly: star-projected members work | **broken, regression** | **broken** |
 | 45b | The same object read from a collection (`list[0] === f`, `contains`, equal maps) or passed to `List<F>.Add` of .NET; a known limit | 45b | broken | **broken** | **broken** |
-| 46 | A function value that a generic call returns as `T?`, passed on directly: `call(f.takeIf { on })` | 46 | broken, but a setter works | **broken** | **broken** |
-| 47 | A local is taken for another one with the same generated name: build error | 47 | build error | **broken** | **broken** |
-| 48 | `size`, `isEmpty()` and `[i]` through `List<T>` use reflection on every call: about 900 bytes | 48 | broken | **broken** | **broken** |
+| 46 | A function value that a generic call returns as `T?`, passed on directly: `call(f.takeIf { on })` (tmyt/dotkt#2639) | 46 | broken, but a setter works | **broken** | **broken** |
+| 47 | A local is taken for another one with the same generated name: build error (tmyt/dotkt#2635) | 47 | build error | **broken** | **broken** |
+| 48 | `size`, `isEmpty()` and `[i]` through `List<T>` use reflection on every call: about 900 bytes (tmyt/dotkt#2638) | 48 | broken | **broken** | **broken** |
 | 49 | A default argument that uses a `MutableList<*>` or `MutableMap<String, *>`, in a function or class with a type parameter: kotc stops | 49 | works | **broken, regression** | **broken** |
 | 50 | A star-projected local of a .NET list with two list types or none, initialized by a cast, captured, or assigned in a local function | 50 | broken | **broken** | **broken** |
-| 51 | An index or `contains` argument on a `List` with an early return, a condition, `try` or an inlined call: `list[i ?: return null]`, `list[list.count { … }]`; build error | 51a–51d, 51f, 51i, 51j; controls 51e, 51g, 51h | works | **broken, regression** | **broken** |
+| 51 | An index or `contains` argument on a `List` with an early return, a condition, `try` or an inlined call: `list[i ?: return null]`, `list[list.count { … }]`; build error | 51a–51d, 51f, 51i–51k; controls 51e, 51g, 51h, 51l | works | **broken, regression** | **broken** |
 | 52 | `buffer[i] += x` and `buffer[i]++` on a `stackBuffer`: kotc stops | 52 | build error | **broken** | **broken** |
 | 53 | `is IntArray` and `as? IntArray` accept an array of enums; an array of unsigned numbers counts as the signed one | 53 | broken | **broken** | **broken** |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** |
@@ -284,6 +284,12 @@ the next builds. The same for 42 with an early exit in a suspend function; the o
     `is Array<*>` before `is IntArray`; `contentDeepToString` does and is right. That a `BooleanArray` or `IntArray` is an
     `Array<*>`, and that an `Array<Int>` is an `IntArray`, follows from the storage rule in `docs/dotkt-semantics.md`.
 
+**Patched build 6** (0.9.42-bierdav.6) against 0.9.41, Linux x64: nothing is worse. Fixed besides what build 5 fixes: 45, 25, 51
+with every shape (51a–51l) and one check of 50 (a variable assigned in a local function). The regressions of build 5 are gone: 41,
+42 (also right where 0.9.41 is not) and the copy of a `Queue`. 45b fails as on 0.9.41, which is intended. Still broken: 2 to 6, 9,
+14 to 23, 29 to 40, 43, 44, 49, 50, 52, 53, and `.name` in 36. NativeAOT collections: the same 46,724 results as with 0.9.41 on the
+JIT and with every choice of roots; none differs from the JIT with AotRoots.
+
 **Patched build 5** (0.9.42-bierdav.5) against 0.9.41, measured with the packages of each fix alone. Linux x64;
 macOS arm64 gives the same for 10–42 except 18 and one check of 24, which fail on x64 only, and was not run for 1–9:
 
@@ -304,8 +310,7 @@ Worse: 41 (#13, fixed in 57a4fadee), 42 with an early exit (#8), and in 45 the c
 to the PR, not run here). All other entries are unchanged, also 43, 44 and 49 to 53. NativeAOT collections: exactly the same cases
 fail as with 0.9.41.
 
-45b passes on build 5. PR #12 gives up those reads from 382098b77 on, because they broke programs that work on main. So 45b is
-expected to fail in later builds as it does on main, and only 45 has to pass. *Workaround* for `List<F>.Add(f)`: `val g: F = f; list.Add(g)`.
+45b passes on build 5. PR #12 gives up those reads from 382098b77 on, because they broke programs that work on main. *Workaround* for `List<F>.Add(f)`: `val g: F = f; list.Add(g)`.
 
 By design: `r is String` is true for a `StringBuilder` that went through a `CharSequence`, because that takes a snapshot as a
 string (`docs/dotkt-semantics.md`, 5b). A .NET struct receiver that its own argument changes, `s.AddDays(run { s = …; 1.0 })`,
