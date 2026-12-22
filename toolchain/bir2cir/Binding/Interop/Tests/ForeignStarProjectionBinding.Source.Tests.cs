@@ -125,6 +125,36 @@ static partial class ForeignStarProjectionBinding
         Require(PreferredView(first) == String && PreferredView(after) == String && PreferredView(second) == Int
             && PreferredView(other) == Int && PreferredView(mutated) == null,
             "a local took its preferred view, or its mutability, from another declaration of the same name");
+        // Equal records are still two declarations: only the inner one is assigned.
+        BirExpressionStatement innerTwin = Count(), outerTwin = Count();
+        ApplyAll(new[] { Repeating([Declare(list, exactList), new BirBlock { Body = new IBirStatement[] { Declare(list, exactList),
+            new BirSetLocal { Name = "repeated", Value = Expr(new BirLocal { Name = "input" }) }, innerTwin } }, outerTwin]) },
+            new Dictionary<string, string>(), refs, null, (type, _) => type, type => type, _ => { });
+        Require(PreferredView(innerTwin) == null && PreferredView(outerTwin) == String,
+            "an assignment reached another declaration with the same contents");
+        // The variable of a loop hides the outer local.
+        foreach (var hiding in new Func<IBirStatement[], IBirStatement>[] {
+            body => new BirForIn { Var = "repeated", Body = body }, body => new BirForArray { Var = "repeated", Body = body },
+            body => new BirFor { Var = "repeated", Body = body }, body => new BirForRange { Var = "repeated", Body = body },
+        }) {
+            BirLocal loopRead = new() { Name = "repeated", Sty = Int };
+            var afterLoop = Count();
+            ApplyAll(new[] { Repeating([Declare(list, exactList), hiding([SourceStatement(loopRead)]), afterLoop]) },
+                new Dictionary<string, string>(), refs, null, (type, _) => type, type => type, _ => { });
+            Require(loopRead.Sty.Value == Int && PreferredView(afterLoop) == String, "a loop variable took the facts of an outer local");
+        }
+        // The delegation arguments and the body of a constructor read the locals of its prologue.
+        foreach (var toBase in new[] { true, false }) {
+            BirExpressionStatement argument = Count(), body = Count();
+            var constructor = new BirConstructor { Params = Array.Empty<BirParameter>(), Body = new IBirStatement[] { body },
+                PreStmts = new IBirStatement[] { Declare(list, exactList) } };
+            if (toBase) constructor.BaseArgs = new[] { argument.Expr.Value }; else constructor.ThisArgs = new[] { argument.Expr.Value };
+            ApplyAll(new[] { new BirFileDeclaration { FileClass = "probe.Delegating", Methods = Array.Empty<BirFunctionDeclaration>(),
+                Types = new IBirTypeDeclaration[] { new BirClassDefinition { Name = "probe.Delegating.Type", Kind = "class", Ctors = new[] { constructor } } } } },
+                new Dictionary<string, string>(), refs, null, (type, _) => type, type => type, _ => { });
+            Require(PreferredView(SourceStatement((toBase ? constructor.BaseArgs : constructor.ThisArgs).Value[0])) == String
+                && PreferredView(body) == String, "a constructor prologue hid its local from the delegation call or the body");
+        }
         Require(nestedRead.Sty.Value == String && parameterRead.Sty.Value == String,
             "a local took its type from another declaration of the same name");
 

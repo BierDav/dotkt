@@ -39,22 +39,49 @@ static partial class SourceGraphRewrite
     internal static void VisitChildren<T>(BirGraphValue node, ImmutableDictionary<string, T> scope,
         Func<BirGraphSlot, ImmutableDictionary<string, T>, ImmutableDictionary<string, T>> visit)
     {
-        var childScope = scope;
-        node.VisitSourceParameters((name, _) => childScope = childScope.Remove(name));
+        node.VisitSourceParameters((name, _) => scope = scope.Remove(name));
         var bound = node switch {
             BirForIn loop => loop.Var.OrDefault(), BirForArray loop => loop.Var.OrDefault(),
+            BirFor loop => loop.Var.OrDefault(), BirForRange loop => loop.Var.OrDefault(),
             BirCatch handler => handler.Var.OrDefault(), _ => null,
         };
-        node.VisitSourceChildren(slot => visit(slot, childScope), region => {
-            var current = bound == null ? childScope : childScope.Remove(bound);
-            var statements = region.Statements;
+        // A constructor's prologue runs first. Its delegation arguments and its body read the locals it declares.
+        var prologue = (node as BirConstructor)?.PreStmts.OrDefault();
+        if (prologue != null) scope = Statements(prologue, scope);
+        node.VisitSourceChildren(slot => visit(slot, scope), region => {
+            if (prologue != null && ReferenceEquals(region.Statements, prologue)) return;
+            var current = Statements(region.Statements, bound == null ? scope : scope.Remove(bound));
+            if (region.Result is { } result) visit(result, current);
+        });
+
+        ImmutableDictionary<string, T> Statements(IBirStatement[] statements, ImmutableDictionary<string, T> current)
+        {
             for (var index = 0; index < statements.Length; index++)
             {
                 var at = index;
                 current = visit(new BirGraphSlot(() => (BirGraphValue)statements[at],
                     replacement => statements[at] = (IBirStatement)replacement), current);
             }
-            if (region.Result is { } result) visit(result, current);
-        });
+            return current;
+        }
+    }
+
+    // Whether anything in `owner`, the node that holds this declaration, assigns the local it declares. This reads
+    // the tree being walked: lowering copies and moves declarations, so an answer kept per declaration gets lost.
+    internal static bool Reassigns(BirGraphValue owner, BirVariable declaration)
+    {
+        var found = false;
+        VisitChildren(owner, ImmutableDictionary.Create<string, bool>(StringComparer.Ordinal), Visit);
+        return found;
+
+        ImmutableDictionary<string, bool> Visit(BirGraphSlot slot, ImmutableDictionary<string, bool> scope)
+        {
+            var node = slot.Value;
+            if (node is null or IBirExecutablePayload) return scope;
+            found |= node is BirSetLocal { Name.HasValue: true } write && scope.ContainsKey(write.Name.Value);
+            VisitChildren(node, scope, Visit);
+            return node is not BirVariable { Name.HasValue: true } local ? scope
+                : ReferenceEquals(local, declaration) ? scope.SetItem(local.Name.Value, true) : scope.Remove(local.Name.Value);
+        }
     }
 }

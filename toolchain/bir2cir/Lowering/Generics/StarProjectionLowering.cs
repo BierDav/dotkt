@@ -76,21 +76,9 @@ static partial class StarProjectionLowering
     internal static void Apply(BirFileDeclaration root, ReferenceMetadataIndex refs,
         Func<string, SourceModuleIndex.Declaration?> selectedDeclaration)
     {
-        var assigned = ForeignStarProjectionBinding.AssignedLocals(root);
         Children(root, new CollectionHelperBinding.CollectionSourceContext(selectedDeclaration),
             ImmutableDictionary.Create<string, TypeNode.Fqn>(StringComparer.Ordinal));
 
-        // Returns the closed views of the locals that the next statement can read.
-        ImmutableDictionary<string, TypeNode.Fqn> Visit(BirGraphSlot slot,
-            CollectionHelperBinding.CollectionSourceContext context, ImmutableDictionary<string, TypeNode.Fqn> views)
-        {
-            var variable = slot.Value as BirVariable;
-            var view = variable == null ? null : ForeignStarProjectionBinding.DeclaredClosedView(variable, assigned,
-                name => views.GetValueOrDefault(name), refs);
-            Walk(slot, context, views);
-            return variable is not { Name.HasValue: true } ? views
-                : view == null ? views.Remove(variable.Name.Value) : views.SetItem(variable.Name.Value, view);
-        }
         void Walk(BirGraphSlot slot, CollectionHelperBinding.CollectionSourceContext context,
             ImmutableDictionary<string, TypeNode.Fqn> views)
         {
@@ -153,7 +141,11 @@ static partial class StarProjectionLowering
         }
         void Children(BirGraphValue node, CollectionHelperBinding.CollectionSourceContext context,
             ImmutableDictionary<string, TypeNode.Fqn> views)
-            => SourceGraphRewrite.VisitChildren(node, views, (child, scope) => Visit(child, context, scope));
+            => SourceGraphRewrite.VisitChildren(node, views, (child, scope) => {
+                var next = ForeignStarProjectionBinding.ClosedViewsAfter(child.Value, node, scope, refs);
+                Walk(child, context, scope);
+                return next;
+            });
     }
 
     static BirGraphValue LowerIdentityClassifier(string kind, IBirExpression operand, int classifier, bool nullable, TypeNode target,
