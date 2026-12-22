@@ -7,7 +7,7 @@ backport/0.9.41/nullable-conditional-type
 backport/0.9.41/suspend-statement-order
 backport/0.9.41/projected-view-cache
 backport/0.9.41/nullable-enum-ordinal
+backport/0.9.41/function-value-conversion
 # Stand-in; replace with backport/0.9.41/local-types-per-file when that exists.
 clr/patched-local-types-standin
-# Still being written: backport/0.9.41/function-value-conversion
 clr/patched-packaging

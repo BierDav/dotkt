@@ -20,6 +20,8 @@ VERSION = re.compile(r"\bbierdav\.\d+\b")
 LIBRARIES = ("atomicfu", "coroutines", "compose", "serialization")
 TRAILER = "\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 HERE = pathlib.Path(__file__).resolve().parents[2]
+HUNK = re.compile(r"(?ms)^<<<<<<< [^\n]*\n(.*?)^\|\|\|\|\|\|\| [^\n]*\n(.*?)^=======\n(.*?)^>>>>>>> [^\n]*\n")
+RESOLUTIONS = pathlib.Path(__file__).with_name("resolutions.txt")
 
 
 def git(*args, cwd=HERE, check=True):
@@ -36,7 +38,8 @@ def merge_text(ours, base, theirs):
         for name, text in (("ours", ours), ("base", base), ("theirs", theirs)):
             paths.append(pathlib.Path(directory, name))
             paths[-1].write_text(text)
-        result = subprocess.run(["git", "merge-file", "-p", "--diff3", *map(str, paths)], capture_output=True, text=True)
+        result = subprocess.run(["git", "merge-file", "-p", "--diff3", "--diff-algorithm=histogram", *map(str, paths)],
+                                capture_output=True, text=True)
         return result.stdout, result.returncode
 
 
@@ -55,10 +58,20 @@ def merge_counts(ours, base, theirs):
 def keep_both_insertions(ours, base, theirs):
     """Resolve conflicts in which both sides only insert at the same place."""
     text, _ = merge_text(ours, base, theirs)
-    hunk = re.compile(r"(?ms)^<<<<<<< [^\n]*\n(.*?)^\|\|\|\|\|\|\| [^\n]*\n(.*?)^=======\n(.*?)^>>>>>>> [^\n]*\n")
-    if any(match[2] for match in hunk.finditer(text)):
+    if any(match[2] for match in HUNK.finditer(text)):
         return None
-    return hunk.sub(lambda match: match[1] + match[3], text)
+    return HUNK.sub(lambda match: match[1] + match[3], text)
+
+
+def apply_decisions(ours, base, theirs):
+    """Resolve conflicts that resolutions.txt decides. A decision fits only the exact conflict it was made for."""
+    text, _ = merge_text(ours, base, theirs)
+    recorded = RESOLUTIONS.read_text()
+    decisions = {match.groups(): recorded[match.end():recorded.index("%%%%%%%\n", match.end())]
+                 for match in HUNK.finditer(recorded)}
+    if any(match.groups() not in decisions for match in HUNK.finditer(text)):
+        return None
+    return HUNK.sub(lambda match: decisions[match.groups()], text)
 
 
 def merge(tree, branch):
@@ -73,7 +86,7 @@ def merge(tree, branch):
         elif path.startswith("tests/") and path.endswith(".kt"):
             text = keep_both_insertions(*versions)
         else:
-            text = None
+            text = apply_decisions(*versions)
         if text is None:
             sys.exit(f"{branch}: {path} needs a decision; the merge is open in {tree}")
         pathlib.Path(tree, path).write_text(text)

@@ -1,0 +1,51 @@
+Decisions for build.py: a conflict as `git merge-file --diff3` prints it, then the text to use, up to the line of
+percent signs.
+
+projected-view-cache restructured these reads around a cached selection; function-value-conversion turns the delegate
+that they return back into the Kotlin function object. Both apply: a cached read must return the function object too.
+
+<<<<<<< ours
+            getter.invoke(enumerator, projectedNoArguments)
+||||||| base
+            getter.invoke(enumerator, projectedEnumeratorNoArguments)
+=======
+            kotlinFunctionObject(getter.invoke(enumerator, projectedEnumeratorNoArguments))
+>>>>>>> theirs
+            kotlinFunctionObject(getter.invoke(enumerator, projectedNoArguments))
+%%%%%%%
+
+<<<<<<< ours
+internal fun projectedListItemGetter(list: StarProjectionType): StarProjectionMethod =
+    erasedProjectedMethod(list, "get_Item", 1)
+
+private fun projectedListItem(receiver: Any, selection: ProjectedViewSelection, index: Int): Any? {
+    if (selection.rawList) return (receiver as StarProjectionRawList).get(index)
+    if (receiver is KotlinListGetSource && receiver.dotktListUsesSourceGet(selection.view!!))
+        return receiver.dotktListGetValue(index)
+    return try {
+        selection.item().invoke(receiver, arrayOf(index))
+    } catch (failure: StarProjectionInvocationException) {
+        throw (failure.innerException ?: failure)
+    }
+}
+||||||| base
+private fun projectedListItem(receiver: Any, list: StarProjectionType, index: Int): Any? =
+    erasedProjectedMethod(list, "get_Item", 1).invoke(receiver, arrayOf(index))
+=======
+private fun projectedListItem(receiver: Any, list: StarProjectionType, index: Int): Any? =
+    kotlinFunctionObject(erasedProjectedMethod(list, "get_Item", 1).invoke(receiver, arrayOf(index)))
+>>>>>>> theirs
+internal fun projectedListItemGetter(list: StarProjectionType): StarProjectionMethod =
+    erasedProjectedMethod(list, "get_Item", 1)
+
+private fun projectedListItem(receiver: Any, selection: ProjectedViewSelection, index: Int): Any? {
+    if (selection.rawList) return (receiver as StarProjectionRawList).get(index)
+    if (receiver is KotlinListGetSource && receiver.dotktListUsesSourceGet(selection.view!!))
+        return receiver.dotktListGetValue(index)
+    return try {
+        kotlinFunctionObject(selection.item().invoke(receiver, arrayOf(index)))
+    } catch (failure: StarProjectionInvocationException) {
+        throw (failure.innerException ?: failure)
+    }
+}
+%%%%%%%

@@ -350,6 +350,10 @@ jobs:
     uses: ./.github/workflows/patched-library.yml
     with: { library: compose }
 
+  patched_consumer:
+    needs: [patched_serialization, patched_compose]
+    uses: ./.github/workflows/patched-consumer.yml
+
   patched_publish_sdk:
     needs: verify
     if: github.ref == 'refs/heads/clr/patched-0.9.41'
@@ -364,7 +368,7 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
 
   patched_publish_libraries:
-    needs: [patched_publish_sdk, patched_serialization, patched_compose]
+    needs: [patched_publish_sdk, patched_consumer]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: { contents: write }
