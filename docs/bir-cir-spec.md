@@ -1539,6 +1539,9 @@ Catch/structured-loop declarations scope spill typing to their bodies, and const
 `preStmts` before the implicit `this` stack prefix. Nested declarations own a separate evaluation stack.
 Spill slots use the current authored CLR call/constructor contracts and lexical declarations, not earlier Kotlin
 result stamps. Compiler-created address temporaries therefore never enter semantic suspension hoisting.
+Suspend lowering relies on this pass for the same transfers: it moves the statements of a `valueBlock` or `cond` out of
+their expression only when they contain a suspension. A `return`, `throw` or jump without one keeps its evaluation
+site, including inside a structured loop that suspend lowering leaves in place.
 
 **Phase.** `callEval`, `bindRef` and `delegationBindings` are BIR-only; `preStmts` is CIR-only. `CallEvalLowering`
 asserts the split at its own exit, and `scripts/verify-schema.py` enforces it structurally on both documents. Stage 0's
