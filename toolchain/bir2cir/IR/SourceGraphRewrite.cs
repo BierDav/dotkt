@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using DotKt.Bir;
 using DotKt.Bir.Lowering;
+using DotKt.Cir;
 
 // Source recognition's lexical walk, shared by passes that consume source type
 // facts. Statement-vector boundaries come from the maintained owning schema.
@@ -66,22 +67,57 @@ static partial class SourceGraphRewrite
         }
     }
 
-    // Whether anything in `owner`, the node that holds this declaration, assigns the local it declares. This reads
-    // the tree being walked: lowering copies and moves declarations, so an answer kept per declaration gets lost.
-    internal static bool Reassigns(BirGraphValue owner, BirVariable declaration)
+    // Which locals something assigns, for one pass over `root`. The first question reads all of `root` once. A
+    // declaration that was not there belongs to code the pass has copied or created since, so its `owner`, the node
+    // that holds it, is read then. The original of a copy never answers for the copy.
+    internal sealed class LocalWrites(BirGraphValue root)
     {
-        var found = false;
-        VisitChildren(owner, ImmutableDictionary.Create<string, bool>(StringComparer.Ordinal), Visit);
-        return found;
+        readonly HashSet<BirVariable> declared = new(ReferenceEqualityComparer.Instance);
+        readonly HashSet<BirVariable> assigned = new(ReferenceEqualityComparer.Instance);
 
-        ImmutableDictionary<string, bool> Visit(BirGraphSlot slot, ImmutableDictionary<string, bool> scope)
+        internal bool Assigns(BirVariable declaration, BirGraphValue owner)
+        {
+            if (declared.Count == 0) Read(root);
+            if (!declared.Contains(declaration)) Read(owner);
+            return assigned.Contains(declaration);
+        }
+
+        // Declarations with the same contents are still different locals, so the scope compares them by reference.
+        void Read(BirGraphValue node) => VisitChildren(node, ImmutableDictionary.Create<string, BirVariable>(
+            StringComparer.Ordinal, ReferenceEqualityComparer.Instance), Visit);
+
+        ImmutableDictionary<string, BirVariable> Visit(BirGraphSlot slot, ImmutableDictionary<string, BirVariable> scope)
         {
             var node = slot.Value;
             if (node is null or IBirExecutablePayload) return scope;
-            found |= node is BirSetLocal { Name.HasValue: true } write && scope.ContainsKey(write.Name.Value);
+            if (node is BirSetLocal { Name.HasValue: true } write) Assign(write.Name.Value);
+            VisitReferences(node, Assign);
             VisitChildren(node, scope, Visit);
-            return node is not BirVariable { Name.HasValue: true } local ? scope
-                : ReferenceEquals(local, declaration) ? scope.SetItem(local.Name.Value, true) : scope.Remove(local.Name.Value);
+            if (node is not BirVariable { Name.HasValue: true } variable) return scope;
+            declared.Add(variable);
+            return scope.SetItem(variable.Name.Value, variable);
+
+            void Assign(string name) { if (scope.TryGetValue(name, out var target)) assigned.Add(target); }
+        }
+
+        // A callee can assign a local that it receives by reference. A local function borrows the variables it
+        // assigns as parameters of the same name; its calls pass them by reference once it is lowered.
+        static void VisitReferences(BirGraphValue node, Action<string> visit)
+        {
+            void Location(object expression) { if (expression is BirLocal { Name.HasValue: true } local) visit(local.Name.Value); }
+            if (node is BirByRefOf address) Location(address.Inner.OrDefault());
+            if (node is BirCallBinding binding && binding.Kind.OrDefault() == "address") Location(binding.Expr.OrDefault());
+            if (node is BirLocalFunction { Decl.HasValue: true } function)
+                foreach (var parameter in function.Decl.Value.Params.OrEmpty())
+                    if (parameter.Name.HasValue && LocalFunctionLowering.IsBorrowedCapture(parameter)) visit(parameter.Name.Value);
+            if (ErasedElementValues.SourceAddressParameters(node) is not { } signature
+                || !Array.Exists(signature, type => SignatureValueTypes.Of(type) is TypeNode.ByRef)) return;
+            var index = 0;
+            node.VisitOwnChildSlots((field, _, child) => {
+                if (field != "args") return;
+                if (index < signature.Length && SignatureValueTypes.Of(signature[index]) is TypeNode.ByRef) Location(child.Value);
+                index++;
+            });
         }
     }
 }
