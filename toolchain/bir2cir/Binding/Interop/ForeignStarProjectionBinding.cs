@@ -232,96 +232,6 @@ static partial class ForeignStarProjectionBinding
         _ => type,
     };
 
-    // A foreign star value remains the original object to preserve Kotlin reference identity. When an immutable local
-    // is initialized from a concrete source view, carry that preferred view separately to reflection dispatch;
-    // this distinguishes `I<X>` and `I<Y>` implemented by the same CLR object without wrapping the value. Mutable
-    // locals are deliberately excluded: a compile-time hint would become stale after an assignment.
-    internal static Dictionary<string, TypeNode.Fqn> CollectClosedViewHints(IReadOnlyList<JsonNode> roots,
-        ReferenceMetadataIndex refs)
-    {
-        var assigned = new HashSet<string>(StringComparer.Ordinal);
-        void CollectWrites(JsonNode node)
-        {
-            if (node is JsonObject obj)
-            {
-                if (Str(obj["k"]) == "setLocal" && Str(obj["name"]) is string name) assigned.Add(name);
-                foreach (var child in obj.Select(p => p.Value).Where(v => v != null)) CollectWrites(child);
-            }
-            else if (node is JsonArray array)
-                foreach (var child in array.Where(v => v != null)) CollectWrites(child);
-        }
-        foreach (var root in roots) CollectWrites(root);
-
-        var pending = new List<ClosedViewVariable>();
-        void CollectVars(JsonNode node)
-        {
-            if (node is JsonObject obj)
-            {
-                if (Str(obj["k"]) == "var" && Str(obj["name"]) is string name && !assigned.Contains(name)
-                    && obj["init"] is JsonNode init
-                    && TryForeignStarOwner(TypeJson.Read(obj["type"]), refs, out var starOwner, out _))
-                    pending.Add(new(name, starOwner, NodeType.Of(init),
-                        init is JsonObject local && Str(local["k"]) == "local" ? Str(local["name"]) : null));
-                foreach (var child in obj.Select(p => p.Value).Where(v => v != null)) CollectVars(child);
-            }
-            else if (node is JsonArray array)
-                foreach (var child in array.Where(v => v != null)) CollectVars(child);
-        }
-        foreach (var root in roots) CollectVars(root);
-
-        return ResolveClosedViewHints(pending, refs);
-    }
-
-    // Keyed by name alone, so only for the source as kotc emits it, where each name belongs to one variable.
-    // Later graphs repeat names: use AssignedLocals and DeclaredClosedView in the declaration's own scope there.
-    internal static Dictionary<string, TypeNode.Fqn> CollectClosedViewHints(IReadOnlyList<BirFileDeclaration> roots,
-        ReferenceMetadataIndex refs)
-    {
-        void Visit(BirGraphValue node, Action<BirGraphValue> inspect)
-        {
-            if (node is IBirExecutablePayload) return;
-            inspect(node);
-            node.VisitChildren(child => Visit(child, inspect));
-        }
-        var assigned = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var root in roots) Visit(root, node => {
-            if (node is BirSetLocal { Name.HasValue: true } write) assigned.Add(write.Name.Value);
-        });
-        var pending = new List<ClosedViewVariable>();
-        foreach (var root in roots) Visit(root, node => {
-            if (node is BirVariable { Name.HasValue: true, Init.HasValue: true } variable
-                && !assigned.Contains(variable.Name.Value)
-                && TryForeignStarOwner(variable.Type.OrDefault(), refs, out var owner, out _))
-                pending.Add(new(variable.Name.Value, owner,
-                    BirNodeType.Of(variable.Init.Value as BirGraphNode),
-                    variable.Init.Value is BirLocal local ? local.Name.OrDefault() : null));
-        });
-        return ResolveClosedViewHints(pending, refs);
-    }
-
-    sealed record ClosedViewVariable(string Name, TypeNode.Fqn Owner, TypeNode InitialType, string Alias);
-
-    static Dictionary<string, TypeNode.Fqn> ResolveClosedViewHints(IReadOnlyList<ClosedViewVariable> pending,
-        ReferenceMetadataIndex refs)
-    {
-        var result = new Dictionary<string, TypeNode.Fqn>(StringComparer.Ordinal);
-
-        var changed = true;
-        while (changed)
-        {
-            changed = false;
-            foreach (var (name, starOwner, initialType, source) in pending)
-            {
-                if (result.ContainsKey(name)) continue;
-                if (ExactClosedView(starOwner, initialType, source == null ? null : result.GetValueOrDefault(source), refs)
-                    is not { } exact) continue;
-                result[name] = exact;
-                changed = true;
-            }
-        }
-        return result;
-    }
-
     static TypeNode.Fqn ExactClosedView(TypeNode.Fqn starOwner, TypeNode initialType, TypeNode.Fqn inherited,
         ReferenceMetadataIndex refs)
     {
@@ -335,34 +245,28 @@ static partial class ForeignStarProjectionBinding
             && refs.ResolveForeignProjectionType(exact, args) != null ? exact : null;
     }
 
-    // Lowering numbers its temporaries per file or per function, and inlined bodies bring the names of the
-    // module that produced them. A fact about a local therefore belongs to its declaration, not to its name.
-    internal static HashSet<BirVariable> AssignedLocals(BirGraphValue root)
-    {
-        var assigned = new HashSet<BirVariable>(ReferenceEqualityComparer.Instance);
-        Visit(new BirGraphSlot(() => root, _ => throw new InvalidOperationException("Reading locals cannot replace a node")),
-            ImmutableDictionary.Create<string, BirVariable>(StringComparer.Ordinal));
-        return assigned;
-
-        ImmutableDictionary<string, BirVariable> Visit(BirGraphSlot slot, ImmutableDictionary<string, BirVariable> scope)
-        {
-            var node = slot.Value;
-            if (node is null or IBirExecutablePayload) return scope;
-            if (node is BirSetLocal { Name.HasValue: true } write && scope.TryGetValue(write.Name.Value, out var target))
-                assigned.Add(target);
-            SourceGraphRewrite.VisitChildren(node, scope, Visit);
-            return node is BirVariable { Name.HasValue: true } variable ? scope.SetItem(variable.Name.Value, variable) : scope;
-        }
-    }
-
+    // A foreign star value remains the original object to preserve Kotlin reference identity. When an immutable local
+    // is initialized from a concrete source view, carry that preferred view separately to reflection dispatch;
+    // this distinguishes `I<X>` and `I<Y>` implemented by the same CLR object without wrapping the value. Mutable
+    // locals are deliberately excluded: a compile-time hint would become stale after an assignment.
+    //
+    // The view belongs to the declaration, not to its name: one source declaration can be emitted several times
+    // with different types, lowering numbers its temporaries per file or per function, and inlined bodies bring
+    // the names of the module that produced them. `owner` is the node whose statements include the declaration;
     // `inherited` is the view of the local that initializes this one, if a local does.
-    internal static TypeNode.Fqn DeclaredClosedView(BirVariable variable, HashSet<BirVariable> assigned,
+    internal static TypeNode.Fqn DeclaredClosedView(BirVariable variable, BirGraphValue owner,
         Func<string, TypeNode.Fqn> inherited, ReferenceMetadataIndex refs)
-        => variable.Init.HasValue && !assigned.Contains(variable)
-            && TryForeignStarOwner(variable.Type.OrDefault(), refs, out var owner, out _)
-            ? ExactClosedView(owner, BirNodeType.Of(variable.Init.Value as BirGraphNode),
-                variable.Init.Value is BirLocal { Name.HasValue: true } local ? inherited(local.Name.Value) : null, refs)
-            : null;
+        => refs != null && variable.Init.HasValue && TryForeignStarOwner(variable.Type.OrDefault(), refs, out var star, out _)
+            && ExactClosedView(star, BirNodeType.Of(variable.Init.Value as BirGraphNode),
+                variable.Init.Value is BirLocal { Name.HasValue: true } local ? inherited(local.Name.Value) : null, refs) is { } exact
+            && !SourceGraphRewrite.Reassigns(owner, variable) ? exact : null;
+
+    // The closed views that the statement after `node` can read. Ask before rewriting the authored initializer.
+    internal static ImmutableDictionary<string, TypeNode.Fqn> ClosedViewsAfter(BirGraphValue node, BirGraphValue owner,
+        ImmutableDictionary<string, TypeNode.Fqn> views, ReferenceMetadataIndex refs)
+        => node is not BirVariable { Name.HasValue: true } variable ? views
+            : DeclaredClosedView(variable, owner, name => views.GetValueOrDefault(name), refs) is { } view
+                ? views.SetItem(variable.Name.Value, view) : views.Remove(variable.Name.Value);
 
     // Substitute only a DIRECT readable owner slot. If a projected slot occurs inside another reified construction,
     // replacing it recursively with object would manufacture the same invalid CLR fiction this lowering exists to
