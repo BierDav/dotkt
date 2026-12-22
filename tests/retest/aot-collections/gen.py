@@ -216,7 +216,7 @@ s|set plusElement|v.plusElement(D).size
 MUTABLE_COLLECTION = r'''
 s|add|"${v.add(D)} $v"
 s|addAll|"${v.addAll(listOf(D))} $v"
-s|addAll array|"${v.addAll(arrayOf<Any?>(D) as Array<E>)} $v"
+s|addAll sequence|"${v.addAll(sequenceOf(D))} $v"
 s|+=|v += D; v
 s|+= list|v += listOf(D); v
 s|-=|v -= A; v
@@ -440,7 +440,6 @@ def functions(kind, view, ops, receivers, elements):
         params = f'r: R<{static_type(kind, view)}>, A: {e}, B: {e}, C: {e}, D: {e}' + (f', V: {e}, W: {e}' if is_map else '')
         lines = [f'fun {generic}{name}({params}) {{']
         for _, op, body in usable_ops[start:start + 25]:
-            body = body.replace('Array<E>', f'Array<{e}>')
             label = f'{static_type(kind, view)} | {op}'.replace('$', '\\$').replace('"', '\\"')
             lines.append(f'    op("{label}", r.name) {{ val v = r.make(); {body} }}')
         emit(f'Ops{kind}{view}.kt', '\n'.join(lines + ['}', '']))
@@ -552,7 +551,7 @@ for (kind, receiver), names in BASIC.items():
             generic = '<T> ' if view == 'G' else ''
             static = static_type(kind, view)
             alone += f'fun {generic}work_{n}(v: {static}, A: {e}, B: {e}, C: {e}, D: {e}{f", V: {e}, W: {e}" if is_map else ""}): Any? {{\n'
-            parts = body.replace('Array<E>', f'Array<{e}>').rsplit('; ', 1)
+            parts = body.rsplit('; ', 1)
             alone += ''.join(f'    {p}\n' for p in parts[:-1]) + f'    return {parts[-1]}\n}}\n'
             alone += f'fun alone_{n}() {{\n'
             for source in filter(None, (receiver, RECEIVERS2.get(kind))):
