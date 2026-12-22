@@ -10,6 +10,8 @@
 
 package kotlin.collections
 
+import DotKt.Runtime.CompilerServices.kotlinFunctionObject
+
 /** The BCL `IEnumerator<T>` surface, for the adapter below. (@ClrTypeAlias -> not emitted; resolves to the real BCL type.) */
 @kotlin.clr.ClrTypeAlias("System.Collections.Generic.IEnumerator")
 public interface ClrEnumerator<out T> {
@@ -65,7 +67,7 @@ internal class KotlinIteratorOverRawEnumerator(private val e: ClrRawEnumerator) 
     override fun next(): Any? {
         if (!hasNext()) throw NoSuchElementException()
         state = 0
-        return e.current()
+        return kotlinFunctionObject(e.current())
     }
 }
 
