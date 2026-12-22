@@ -36,9 +36,10 @@ static partial class NullableTvErasureCallRealign
                 Types = new IBirTypeDeclaration[] { holder } };
             var index = CollectDeclaredMemberRets([file]);
             ApplySourceUses(file, index, type => type == integer, null);
-            foreach (var value in new[] { call.Args.Value[0], construction.Args.Value[0], store.Value.Value })
+            foreach (var (slot, value) in new[] { ("parameter", call.Args.Value[0]), ("constructor", construction.Args.Value[0]),
+                ("field", store.Value.Value) })
                 if (value is not BirCast { Type.Value: var actual } || actual != target)
-                    throw new InvalidOperationException("Typed nullable source-use flow: a function slot lost its carrier: " + value);
+                    throw new InvalidOperationException("Typed nullable source-use flow: a function-typed " + slot + " lost its carrier");
         }
     }
 
