@@ -19,6 +19,9 @@ fun main() {
     check("write through an erased map", 3) { val m = mutableMapOf<String, F>(); (m as MutableMap<String, Any?>)["a"] = f; m["a"]!!("abc") }
     check("copy of a list", 3) { listOf<F>(f).toMutableList()[0]("abc") }
     check("copy of a queue", 3) { val q = Queue<F>(); q.Enqueue(f as F); ArrayList<F>(q as Collection<F>)[0]("abc") }
+    check("copy of a queue of the class", 3) { val q = Queue<Length>(); q.Enqueue(f); ArrayList<F>(q as Collection<F>)[0]("abc") }
+    check("toTypedArray", 3) { listOf<F>(f).toTypedArray()[0]("abc") }
+    check("addAll(index, …)", 3) { val l = mutableListOf<F>({ 0 }); l.addAll(0, listOf(f)); l[0]("abc") }
     check("MutableList.remove", true) { mutableListOf<F>(f).remove(f) }
     check("MutableSet.remove", true) { mutableSetOf<F>(f).remove(f) }
     check("MutableCollection.remove", true) { val c: MutableCollection<F> = mutableListOf<F>(f); c.remove(f) }

@@ -302,7 +302,8 @@ Worse: 41 (#13, fixed in 57a4fadee), 42 with an early exit (#8), and in 45 the c
 to the PR, not run here). All other entries are unchanged, also 43, 44 and 49 to 53. NativeAOT collections: exactly the same cases
 fail as with 0.9.41.
 
-45b passes on build 5. PR #12 is being made smaller and gives up those reads, so from build 6 on 45b is expected to fail as on main.
+45b passes on build 5. PR #12 gives up those reads from 382098b77 on, because they broke programs that work on main. So 45b is
+expected to fail in later builds as it does on main, and only 45 has to pass. *Workaround* for `List<F>.Add(f)`: `val g: F = f; list.Add(g)`.
 
 By design: `r is String` is true for a `StringBuilder` that went through a `CharSequence`, because that takes a snapshot as a
 string (`docs/dotkt-semantics.md`, 5b). A .NET struct receiver that its own argument changes, `s.AddDays(run { s = …; 1.0 })`,
