@@ -59,6 +59,13 @@ private class Pairs<A, B>(val a: Box<A>, val b: Box<B>) {
     suspend fun <C> swap(c: Box<C>): Map<B?, C?> { val swapped = within { mapOf(b.get() to c.get()) }; seen = within { a.get() }; return swapped }
 }
 
+private suspend inline fun <T> relay(crossinline block: suspend () -> T): T = within { block() }
+private class Host<A> {
+    suspend fun <U, V> read(box: Box<U>, unused: Box<V>): String { val found = relay { box.get() }; return found.toString() + unused.sure }
+    suspend fun <U, V> load(unused: Box<U>, box: Box<V>): Boolean { val found = relay { box.load() }; return found == box.sure && unused.sure != null }
+}
+private suspend fun <X, Y> relayed(x: X?, y: Y?): Int { val all = relay { arrayListOf<Y?>(y) }; val first = relay { all[0] }; return if (first == y && x != null) all.size else -1 }
+
 private suspend fun sameNames(): String {
     val name = "outer"
     val inner = within { val name = number.get(); pause(); name }
@@ -67,6 +74,10 @@ private suspend fun sameNames(): String {
     val value: String? = text.get()
     return "$inner $again ${name.length} $later $value ${value!!.length}"
 }
+
+private class Slot<T>(val data: T)
+private val sequence = Slot<CharSequence>("hello")
+private suspend fun <T> stored(block: suspend () -> T): Int { val value: T = block(); return if (value == null) 0 else 1 }
 
 private class Sized(val size: Int)
 private suspend fun propertyInFunctionType(): (Sized) -> Int { val size = within { Sized::size }; check(size.name == "size"); return { size.get(it) + 1 } }
@@ -121,6 +132,22 @@ class SuspendLambdaResultTests {
         assertEquals("abc", pairs.seen)
         assertEquals(null, blockOn { pairs.swap(noNumber) }[7])
         assertEquals("abc", blockOn { Pairs(noNumber, number).swap(text) }[7])
+    }
+
+    @TestAttribute
+    fun aRelayedResultIgnoresTheOtherTypeParameters() {
+        assertEquals("abc7", blockOn { Host<Int>().read(text, number) })
+        assertEquals("7abc", blockOn { Host<String>().read(number, text) })
+        assertEquals(true, blockOn { Host<Int>().load(number, text) })
+        assertEquals(1, blockOn { relayed("x", 1) })
+        assertEquals(1, blockOn { relayed(1, "x") })
+    }
+
+    // A string is a CharSequence here without a wrapper, whatever the function around the lambda returns.
+    @TestAttribute
+    fun aCharSequenceResultIsStoredAsItIs() {
+        assertEquals(1, blockOn { stored<CharSequence> { sequence.data } })
+        assertEquals(1, blockOn { stored<Array<CharSequence>> { arrayOf("a") } })
     }
 
     @TestAttribute

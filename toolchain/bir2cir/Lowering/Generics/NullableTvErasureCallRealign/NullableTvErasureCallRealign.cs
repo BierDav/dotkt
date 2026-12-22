@@ -327,15 +327,10 @@ static partial class NullableTvErasureCallRealign
         public TypeNode Ret;
         public NullableRepresentationFrame OwnerNullableFrame;
         public NullableRepresentationFrame MethodNullableFrame;
-        // Set in a dense suspend lambda: each of its type variables stands for one argument from the enclosing frame.
-        public Ctx Enclosing;
-        public TypeNode[] EnclosingArguments;
 
         public bool IsNullableCompanion(TypeNode type)
         {
             if (type is not TypeNode.Tv variable) return false;
-            if (Enclosing != null) return EnclosingArguments?.ElementAtOrDefault(variable.I) is { } argument
-                && Enclosing.IsNullableCompanion(argument);
             var frame = variable.Scope == "type" ? OwnerNullableFrame : MethodNullableFrame;
             return frame != null && variable.I >= 0 && variable.I < frame.PhysicalArity
                 && frame.PhysicalSlot(variable.I).Representation is
