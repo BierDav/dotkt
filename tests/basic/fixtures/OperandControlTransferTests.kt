@@ -78,12 +78,20 @@ private fun operandLoop(): Int {
     }
     return sum
 }
+private fun operandCountedLoop(): Int {
+    var sum = 0
+    for (i in 1..3) sum += operandPair(operandMark("a", i), run { if (i == 2) continue; i })
+    return sum
+}
 private fun operandLoopCondition(stop: Boolean): Int {
     var iterations = 0
     while (operandPair(operandMark("a", 0), if (stop) return 9 else if (++iterations < 3) 1 else 0) == 1) {}
     return iterations
 }
 private fun operandExceptionValue(error: Exception, value: Int): Int = value
+private fun operandClassPair(first: Any, second: Int): Int = if (first == OperandReceiver::class) second else 0
+private fun operandClassReference(stop: Boolean): Int = operandClassPair(OperandReceiver::class, if (stop) return 9 else 2) * 10 +
+    operandClassPair(run { val receiver: Any = OperandReceiver(); receiver::class }, if (stop) return 9 else 3)
 private fun operandCatch(stop: Boolean): Int {
     try { throw Exception() }
     catch (error: Exception) { operandExceptionValue(error, if (stop) return 9 else 1) }
@@ -208,6 +216,7 @@ class OperandControlTransferTests {
         while (operandPair(operandMark("x", 0), if (++i < 3) 1 else 0) == 1) {}
         assertEquals(3, i)
         assertEquals("aabcaxcxcxc", operandTrace)
+        operandTrace = ""; assertEquals(44, operandCountedLoop()); assertEquals("acaac", operandTrace)
         operandTrace = ""; assertEquals(9, operandLoopCondition(true)); assertEquals("a", operandTrace)
         operandTrace = ""; assertEquals(3, operandLoopCondition(false)); assertEquals("acacac", operandTrace)
         assertEquals(9, operandCatch(true)); assertEquals(0, operandCatch(false))
@@ -244,6 +253,8 @@ class OperandControlTransferTests {
         assertEquals("i", operandTrace)
     }
     @TestAttribute fun implicitEmitterOperandsAndSeparatelyStoredConstructorOperandsAreOrdered() {
+        assertEquals(9, operandClassReference(true))
+        assertEquals(23, operandClassReference(false))
         assertEquals(9, operandEnum(true))
         assertEquals(1, operandEnum(false))
         assertEquals(9, operandPlainEnum(true))
