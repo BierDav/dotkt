@@ -475,9 +475,7 @@ internal fun starProjectionInvoke(
     } else definition
     if (methodTypeArguments.size != 0) method = method.makeGenericMethod(methodTypeArguments)
     try {
-        val result = method.invokeOperands(receiver, arguments)
-        // A result declared as a type parameter is read as Any; a declared delegate stays the delegate.
-        return if (definition.returnType.isGenericParameter) kotlinFunctionObject(result) else result
+        return method.invokeOperands(receiver, arguments)
     } catch (failure: StarProjectionInvocationException) {
         throw (failure.innerException ?: failure)
     }
@@ -1289,7 +1287,7 @@ internal class ProjectedEnumeratorCurrent internal constructor(
         // foreign cursor's raw Current can disagree with its selected generic slot.
         if (enumerator is KotlinErasedEnumerator) return enumerator.dotktCurrentValue()
         return try {
-            kotlinFunctionObject(getter.invoke(enumerator, projectedEnumeratorNoArguments))
+            getter.invoke(enumerator, projectedEnumeratorNoArguments)
         } catch (failure: StarProjectionInvocationException) {
             throw (failure.innerException ?: failure)
         }
@@ -1399,7 +1397,7 @@ internal fun projectedListGetErased(receiver: Any, index: Int): Any? = projected
 // Read-only access can also select IList<T>, even if the application never uses a mutable-list operation.
 @DynamicDependencyAttribute(DynamicallyAccessedMemberTypes.PublicProperties, "System.Collections.Generic.IList`1", "System.Runtime")
 private fun projectedListItem(receiver: Any, list: StarProjectionType, index: Int): Any? =
-    kotlinFunctionObject(erasedProjectedMethod(list, "get_Item", 1).invoke(receiver, arrayOf(index)))
+    erasedProjectedMethod(list, "get_Item", 1).invoke(receiver, arrayOf(index))
 
 @PublishedApi
 @DynamicDependencyAttribute(DynamicallyAccessedMemberTypes.PublicProperties, "System.Collections.Generic.IReadOnlyList`1", "System.Runtime")

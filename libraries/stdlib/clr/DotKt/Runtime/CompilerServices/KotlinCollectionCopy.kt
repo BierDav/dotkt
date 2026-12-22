@@ -29,7 +29,7 @@ private class CollectionCopySource(private val source: Any, private val preferre
 
 // This is deliberately the native Current publication boundary: Cast<E> will
 // consume the exact construction element, not the source collection's ordinary T.
-// A function object therefore enters a delegate element as its callable view.
+// An object that implements a function type enters a delegate element as its callable view.
 private class CollectionCopyEnumerator(
     private val enumerator: ClrRawEnumerator, private val value: ProjectedEnumeratorCurrent,
     private val element: StarProjectionType
