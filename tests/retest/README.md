@@ -33,6 +33,10 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 21 | `for` over a .NET type that is `IEnumerable<KeyValuePair<K, V>>` | 21 | works | **broken, regression** | **broken** |
 | 22 | Initializer of an `object` or companion calls a function that reads the same object | 22 | broken | **broken** | **broken** |
 | 23 | Class implementing `MutableMap.MutableEntry<String, V>`, one argument fixed and one generic | 23 | broken | **broken** | **broken** |
+| 24 | `x?.genericCall()` that returns a nullable number or Boolean (`map?.get(k)`), see below for the rule | 24 | broken | **broken** | **broken** |
+| 25 | `a.containsAll(b.map { … })`: an argument computed by an inline function | 25 | works | **broken, regression** | **broken** |
+| 26 | `nullableEnum!!.ordinal` and comparisons with it, always 1 | 26 | broken | **broken** | **broken** |
+| 26b | The same in code from the Compose plugin: enum parameters that are nullable or have a default | 26b | not run | **broken** | BLOCKED |
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
 [KotlinClrBindingAttribute] must annotate ...`), so 08c, 08d and 09a are `BLOCKED` there. 08e and 09f are the same bugs with the
@@ -75,6 +79,7 @@ sources and the dumped IR; no fix was tried. "Confirmed" means that the code or 
 6. `companionValue survived CLR companion use binding`. *Workaround:* make the companion and its value public.
    *Code:* `B/Lowering/Values/CompanionRepresentationLowering.Typed.cs:13` is where it stops.
 7. `InvalidProgramException`, or garbage text; ILVerify: found `Int32`, expected `Nullable<int32>` or `string`.
+   `a ?: b` with an `Int?` and a `Long` cuts the `Long` down to 32 bits.
    *Workaround:* `if (a != null) a else b`. *Code (confirmed):* `K/BirEmitterControlFlow.kt:436`, the elvis conditional has no
    result type, so `ilemit`'s `EmitCond` cannot convert the branches.
 8. **Silently wrong:** the second iteration skips the call and reuses the first result, even when nothing suspends;
@@ -116,6 +121,23 @@ sources and the dumped IR; no fix was tried. "Confirmed" means that the code or 
 23. `TypeLoadException: Method 'get_key' in type 'Entry`2' ... does not have an implementation`. *Workaround:* make both type
     arguments generic. *Code:* the class has a bridge for `Map.Entry.get_key` but none for `MutableEntry` (seen in the CIR). In
     bug 2 no bridge is generated at all, so this is probably a separate fault in the same area.
+24. A random number, `null` or 0, or `InvalidProgramException` on x64. When x itself is a nullable number, the process can
+    crash (rc 139). The rule: when x is a parameter or a local `val`, the result is wrong almost everywhere, also in a
+    `val` with a declared type. For any other x (property, `var`, call) it is wrong only as the result of an inlined
+    lambda. *Workaround:* `if (m == null) null else m["a"]`. *Code (confirmed: with the type added to the BIR by hand, all
+    90 combinations of receiver and context are right, 32 were wrong before):* `K/BirEmitterControlFlow.kt:414` and `:419`
+    build the conditional without a result type, like the elvis in 7. `bindOnce` makes no temporary for a parameter or a
+    `val`, so nothing with a type surrounds that conditional.
+25. `unscoped CIR type 'System.Type' names no TypeDef of 'app'`. *Workaround:* put the argument in a `val`. *Code:*
+    `TypedPhysicalOperandNormalization.Spill` moves a class reference into a temporary; its type probably comes from the
+    fallback in `B/IR/BirNodeType.cs:60`.
+26. `conv.i4` is applied to the whole `Nullable<Level>`, which reads `hasValue`. *Workaround:* `val l = level!!;
+    l.ordinal`. None for 26b in the composable. *Code:* `K/BirEmitterCalls.kt:1327` and `:1446` emit the receiver without
+    reading its value first, as `recvExpr` does for primitives. *Confirmed:* with a `nullableValue` node put around the
+    operand in the BIR by hand, 26 and 26b are right.
+
+Not a DotKt bug: with ilc 11.0.0, a NativeAOT program that creates maps can stop with SIGTRAP. It is dotnet/runtime#136073,
+fixed in ilc 11.0.1; a C# program without DotKt does it too. `aot/` has the programs and the `aot` CI job runs them.
 
 Not a compiler bug, not checked here: `Any::class.serializer()` in DotKtX.Serialization 0.1.0 is reported to return the
 serializer of `Nothing` instead of failing.
@@ -129,3 +151,6 @@ serializer of `Nothing` instead of failing.
 
 `tools/find-dotkt-bugs.py` (from the libs lane) finds affected sources for bugs 1, 7, 8, 16 and 17 in JSON BIR. Checked against
 the repros here: it reports every failing site, plus a few that happen to work.
+
+`tools/check-il.py <output directory>...` runs ILVerify on everything that DotKt compiled there and lists the methods with
+wrong code, wrong values first. It finds bugs 2, 3, 7, 24 and 26; bugs 1 and 8 are valid IL and stay invisible.
