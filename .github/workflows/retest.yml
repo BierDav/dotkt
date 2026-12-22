@@ -195,7 +195,9 @@ jobs:
         if: matrix.sdk == 'main'
         with: { name: upstream-feed, path: feed }
       - run: tests/retest/aot/run.sh '${{ matrix.sdk }}' '${{ matrix.ilc }}' '${{ matrix.rid }}' "$PWD/feed" 2>&1 | tee aot.txt
+        shell: bash
       - uses: actions/upload-artifact@v4
+        if: always()
         with: { name: 'aot-${{ matrix.sdk }}-${{ matrix.ilc }}-${{ matrix.rid }}', path: aot.txt }
 
   summary:
