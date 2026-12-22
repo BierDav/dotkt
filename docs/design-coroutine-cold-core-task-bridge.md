@@ -427,6 +427,10 @@ they are not compiler-provided `kotlin.clr` declarations.
   regions are normalized into resumable flat routes before state-machine segmentation, for both
   named suspend functions and suspend lambdas. Coverage: `tests/coroutines/fixtures/SuspendTryLoweringTests.kt`
   and `tests/coroutines/fixtures/ProtectedSuspendLoopTransferTests.kt`.
+- CIL cannot branch into a protected region, so each region that contains a resume point dispatches again on entry.
+  `invokeSuspend` dispatches on a local copy of `dotkt$sm$label` taken when it starts, and a resume point inside a
+  region clears that copy. Entering the region again in the same invocation, for example in a loop, therefore starts
+  at its first statement. Coverage: `tests/coroutines/fixtures/SuspendTryLoopTests.kt`.
 - `suspendCancellableCoroutine` is supplied by the separate `dotktx.coroutines` library, not by the
   compiler-provided stdlib. Plain `suspendCoroutine` works E2E, INCLUDING
   cross-module (F2, 2026-07-05): our compiler does not inline `@InlineOnly` cross-module, so an APP's
