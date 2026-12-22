@@ -2,8 +2,10 @@
 // as the loop around it, and after the operands to its left. Each test compares the full trace with Kotlin/JVM's.
 import NUnit.Framework.TestAttribute
 import NUnit.Framework.Legacy.ClassicAssert.AreEqual as assertEquals
+import System.Threading.Interlocked
 import System.Threading.Tasks.Task
 import dotkt.support.blockOn
+import kotlin.clr.byref
 
 private class OrderTrace(private val limit: Int = 3) {
     val out = mutableListOf<Any?>()
@@ -107,6 +109,12 @@ private suspend fun orderSuspendingLoop(trace: OrderTrace): String {
     return "end"
 }
 
+private suspend fun orderLoopVariable(trace: OrderTrace): String {
+    for (index in 1..3) trace.add(trace.join(trace.mark("a"), "v" + run { if (index == 2) continue; index }))
+    trace.pause()
+    return "end"
+}
+
 private suspend fun orderCheckMessage(trace: OrderTrace): String {
     var count = 0
     for (index in 1..4) check(trace.holds(++count)) { "message" }
@@ -197,6 +205,28 @@ private suspend fun orderValueReceiver(trace: OrderTrace, second: Int?): Int {
     return sum + id.value * 1000
 }
 
+private suspend fun orderByReference(trace: OrderTrace): String {
+    var total = 10
+    for (index in 1..4) Interlocked.Add(byref(total), trace.next(index)?.length ?: break)
+    trace.pause()
+    Interlocked.Add(byref(total), run { total = 50; trace.next(1)?.length ?: return "left" })
+    return "$total"
+}
+
+private suspend fun orderCapturedStore(trace: OrderTrace): String {
+    var text = ""
+    fun append(value: String): String { text += value; return text }
+    for (index in 1..4) trace.add(trace.join(append("a"), append(trace.next(index) ?: break)))
+    trace.pause()
+    return append("z")
+}
+
+private suspend fun orderClassReference(trace: OrderTrace, index: Int): Int {
+    val values = listOf(OrderBox::class, trace.next(index) ?: return -1)
+    trace.pause()
+    return values.size
+}
+
 private suspend fun orderInTry(trace: OrderTrace): String {
     for (index in 1..4) {
         try {
@@ -224,6 +254,7 @@ class SuspendStatementOrderTests {
         assertEquals("a n2 join av2 a n3 a n4 =end", orderOf { orderContinue(it) })
         assertEquals("a n1 join av1 a n2 join av2 a n3 =end", orderOf { orderBreakOuter(it) })
         assertEquals("a n2 join av2 a n3 a n4 =end", orderOf { orderSuspendingLoop(it) })
+        assertEquals("a join av1 a a join av3 =end", orderOf { orderLoopVariable(it) })
     }
 
     @TestAttribute
@@ -277,6 +308,10 @@ class SuspendStatementOrderTests {
         assertEquals("=", orderOf { orderGeneric(it, 1, null).joinToString(",") })
         assertEquals("=5123", orderOf { orderValueReceiver(it, 3) })
         assertEquals("=-1", orderOf { orderValueReceiver(it, null) })
+        assertEquals("n1 =2", orderOf { orderClassReference(it, 1) })
+        assertEquals("n9 =-1", orderOf { orderClassReference(it, 9) })
+        assertEquals("n1 n2 n3 n1 =52", orderOf { orderByReference(it) })
+        assertEquals("n1 join aav1 n2 join av1aav1av2 n3 =av1av2az", orderOf { orderCapturedStore(it) })
     }
 
     @TestAttribute
