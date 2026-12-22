@@ -205,6 +205,60 @@ class StoredDelegateConversionTests {
         check((previous as Any?) === successor && previous!!(1) == 2 && values["a"](1) == 3)
     }
 
+    private fun <T> copy(source: Collection<T>): MutableList<T> = ArrayList(source)
+
+    // These .NET classes have no ICollection<T>, so a copy reads them element by element.
+    @TestAttribute
+    fun nativeCollectionsCopyFunctionObjectsIntoTypedSlots() {
+        val successor = Successor()
+        val function: (Int) -> Int = successor
+        val queue = System.Collections.Generic.Queue<(Int) -> Int>()
+        val stack = System.Collections.Generic.Stack<(Int) -> Int>()
+        val concurrent = System.Collections.Concurrent.ConcurrentQueue<(Int) -> Int>()
+        queue.Enqueue(function)
+        stack.Push(function)
+        concurrent.Enqueue(function)
+        for (source in listOf(queue as Collection<(Int) -> Int>, stack as Collection<(Int) -> Int>, concurrent as Collection<(Int) -> Int>)) {
+            check(ArrayList(source)[0](1) == 2 && copy(source)[0](1) == 2)
+            check(source.toMutableList()[0](1) == 2 && source.shuffled()[0](1) == 2)
+            check(HashSet(source).contains(function) && LinkedHashSet(source).single()(1) == 2)
+            check(source.toTypedArray()[0](1) == 2)
+            // A slot of type Any holds the object itself.
+            check(ArrayList<Any>(source)[0] === successor && HashSet<Any>(source).contains(successor))
+        }
+        val lambda: (Int) -> Int = { it + 2 }
+        val mixed = System.Collections.Generic.Queue<((Int) -> Int)?>()
+        mixed.Enqueue(null)
+        mixed.Enqueue(lambda)
+        mixed.Enqueue(function)
+        val copied = ArrayList(mixed as Collection<((Int) -> Int)?>)
+        check(copied[0] == null && copied[1] === lambda && copied[2]!!(1) == 2)
+        val star: System.Collections.Generic.Queue<*> = queue
+        check(star.Peek() === successor && star.Dequeue() === successor)
+    }
+
+    private class Equal(val number: Int) : (Int) -> Int {
+        override fun invoke(p1: Int): Int = p1 + number
+        override fun equals(other: Any?): Boolean = other is Equal && other.number == number
+        override fun hashCode(): Int = number
+        override fun toString(): String = "Equal $number"
+    }
+    private fun keyed(number: Int, value: String): Any {
+        val map = System.Collections.Generic.Dictionary<(Int) -> Int, String>()
+        map.Add(Equal(number), value)
+        return map
+    }
+
+    @TestAttribute
+    fun nativeDictionariesCompareEqualFunctionObjectKeysSymmetrically() {
+        val native = keyed(1, "a")
+        val kotlin: Any = hashMapOf<Any, String>(Equal(1) to "a")
+        check(native == kotlin && kotlin == native && native == keyed(1, "a"))
+        check(native != keyed(1, "b") && native != keyed(2, "a"))
+        check(linkedSetOf(native, kotlin).size == 1 && linkedSetOf(kotlin, native).size == 1)
+        check(native.toString() == "{Equal 1=a}" && listOf(listOf<(Int) -> Int>(Equal(1))).toString() == "[[Equal 1]]")
+    }
+
     @TestAttribute
     fun explicitDelegateCastDoesNotConvertAFunctionObject() {
         val value: Any = Successor()
