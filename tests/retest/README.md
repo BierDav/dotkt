@@ -53,6 +53,8 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 33 | A `suspendCoroutineUninterceptedOrReturn` block reads a local after another thread has resumed the coroutine | 33 | broken | **broken** | **broken** |
 | 33b | `await()` on a struct awaiter that reads its own fields after scheduling the continuation | 33b | broken | **broken** | **broken** |
 | 34 | `===` with a nullable enum or number: true for different values, false for the same entry | 34 | broken | **broken** | **broken** |
+| 34b | `===` with an enum as `Any` or generic `T`: false for the same entry; `AtomicReference.compareAndSet` on it never succeeds, `update` never ends | 34b | broken | **broken** | **broken** |
+| 34c | The same in Compose: `PausedComposition.resume` always throws; atomicfu `compareAndSet` and `update` | 34c | not run | **broken** | BLOCKED |
 | 35 | `i as? Int` when `i` is already an `Int?` | 35 | broken | **broken** | **broken** |
 | 36 | `.name` and `.ordinal` of a nullable enum that is null, without a check (compiler plugins, suppressed errors) | 36 | broken | **broken** | **broken** |
 | 37 | A local function that writes a captured `var`, called with a suspend call in an argument | 37 | broken | **broken** | **broken** |
@@ -90,7 +92,7 @@ Ordered by how likely ordinary Kotlin code is to hit them **without an error**. 
 | 5 | 7 | `"${count ?: "?"}"`, `val x: Any = a ?: "none"` | random text or a cut number; `Int? ?: Int?` throws |
 | 6 | 27 | any `try { suspendCall() } finally { … }` with threads | `finally` runs twice (13 of 180,000 runs) or is skipped (seen only when forced) |
 | 7 | 1 | `x >= 4 * y` with an `Int` on the left of a wider number | comparisons throw; before a suspend call in an argument list the value is cut silently |
-| 8 | 34 | `if (state === State.Loading)` with `state: State?` | always false; between two nullable enums always true |
+| 8 | 34, 34b | `if (state === State.Loading)` with `state: State?`, `map[key] === State.Loading`; `AtomicReference(State.Loading).update { … }` | always false; between two nullable enums always true; `update` never returns |
 | 9 | 37 | a local `fun add(x: T) { count++ }` in a suspend function, called as `add(fetch())` | the write is lost |
 | 10 | 3 | an extension property on `CharSequence` | garbage or a crash |
 
@@ -219,8 +221,12 @@ sources and the dumped IR; the compiler was not changed. "Confirmed" means that 
 34. **Silently wrong.** `!==` too. Right: two enums that are both not nullable, also in a suspend lambda and with a captured `var`,
     and comparisons with `null`. *Workaround:* `==`. *Code (from reading it):* `LowerIdentity` in
     `B/Lowering/Values/TypedPhysicalValueCoercion.cs:1565` compares two `Nullable<Level>` with `==`, which only sees whether both
-    have a value, and boxes the sides when their types differ. The deviation that `docs/dotkt-semantics.md` accepts (5a-bis) is
-    about values that are boxed in the source.
+    have a value, and boxes the sides when their types differ. 34b: the same function compares two references, and each conversion
+    of a CLR enum to `object` creates a new box; `AtomicReference<T>` compares with `===`. Only enums that become a CLR enum: a
+    constructor parameter, function, property, interface or entry body avoids it, a companion object does not. `Any === Any` is
+    an accepted deviation in `docs/dotkt-semantics.md` (5a-bis); nullable enums and `compareAndSet` are not mentioned there.
+    Numbers: Kotlin/JVM does not promise a result for equal boxed numbers and `compareAndSet(1000, …)` fails there too, but
+    `update` on an `AtomicReference<Int>` or `<Boolean>` ends on the JVM and never does here.
 35. Access violation (rc 139). `Any? as? Int` works. PR BierDav/dotkt#7 does not fix it. *Workaround:* leave out the cast.
 36. Returns "null" and 0 instead of an exception. An enum that becomes a class throws, as Kotlin/JVM does.
 37. **Silently wrong**, also when the suspend call does not suspend, and in every round of a loop. Lambdas, local suspend functions,
@@ -236,10 +242,10 @@ By design: `r is String` is true for a `StringBuilder` that went through a `Char
 string (`docs/dotkt-semantics.md`, 5b). A .NET struct receiver that its own argument changes, `s.AddDays(run { s = …; 1.0 })`,
 uses the new `s`; that is probably deliberate, because such a receiver is passed by address.
 **NativeAOT.** `aot-collections/` runs 43,616 combinations of operation, static type and collection on the JIT and as a NativeAOT
-program, and 524 programs with a single operation. ILCompiler 11.0.1, macOS arm64 and Linux x64. Without roots 3,708 of the first
-42,008 throw (0.9.41 and main, the same ones), none gives a wrong value. Three causes: members of iterator and set interfaces that
+program, and 524 programs with a single operation. ILCompiler 11.0.1, macOS arm64 and Linux x64. Without roots 3,840 of the first
+43,616 throw (0.9.41; on main the same ones in an earlier set of 42,008), none gives a wrong value. Three causes: members of iterator and set interfaces that
 are looked up by name are trimmed; sorting closes a generic helper at run time; so do some calls on `MutableList<*>`. With
-`TrimmerRootAssembly DotKt.Stdlib` 637 are left, with AotRoots 164, with AotRoots of BierDav/dotktx.compose.tizen#9 none.
+`TrimmerRootAssembly DotKt.Stdlib` 651 are left, with AotRoots 171, with AotRoots of BierDav/dotktx.compose.tizen#9 none.
 
     tests/retest/aot-collections/run.sh build 0.9.41 work && tests/retest/aot-collections/run.sh all work osx-arm64 none
 
@@ -261,7 +267,7 @@ serializer of `Nothing` instead of failing.
 the repros here: it reports every failing site, plus a few that happen to work.
 
 `tools/check-il.py <output directory>...` runs ILVerify on everything that DotKt compiled there and lists the methods with
-wrong code, wrong values first. It finds bugs 2, 3, 7, 24 and 26. Bugs 1, 8, 27, 28, 33, 34 and 37 are
+wrong code, wrong values first. It finds bugs 2, 3, 7, 24 and 26. Bugs 1, 8, 27, 28, 33, 34, 34b and 37 are
 valid IL and stay invisible. ILVerify reports 35 and 36.
 
 `tools/find-lost-write.py <*.bir.json>` finds bug 37 in JSON BIR. In a program with 33 shapes it reports the 17 that fail and no other.
