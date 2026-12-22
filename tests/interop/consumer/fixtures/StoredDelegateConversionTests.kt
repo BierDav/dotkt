@@ -142,4 +142,45 @@ class StoredDelegateConversionTests {
         ArityCb1<String>(append)("!")
         assertEquals("value!", text)
     }
+
+    private class Successor : (Int) -> Int { override fun invoke(p1: Int): Int = p1 + 1 }
+    private fun <T> append(list: MutableList<T>, value: T) { list.add(value) }
+
+    @TestAttribute
+    fun nativeGenericSlotsAcceptFunctionObjects() {
+        val successor = Successor()
+        val function: (Int) -> Int = successor
+        val lambda: (Int) -> Int = { it + 2 }
+        val list = System.Collections.Generic.List<(Int) -> Int>()
+        list.Add(successor)
+        list.Add(lambda)
+        append(list as MutableList<(Int) -> Int>, successor)
+        check(list[0](1) == 2 && list[1](1) == 3 && list[2](1) == 2)
+        check((list[0] as Any) === successor && list[1] === lambda)
+        list[1] = successor
+        check(list[1](1) == 2)
+        val view: List<*> = list as List<*>
+        check(view[0] === successor && view.iterator().next() === successor && view.contains(successor))
+        check(view == listOf<Any>(successor, successor, successor))
+        val values = System.Collections.Generic.Dictionary<String, (Int) -> Int>()
+        values.Add("a", successor)
+        values["b"] = successor
+        check(values["a"](1) == 2 && values["b"](1) == 2)
+        val keys = System.Collections.Generic.Dictionary<(Int) -> Int, Int>()
+        val map = keys as MutableMap<(Int) -> Int, Int>
+        map[successor] = 1
+        map[function] = 2
+        check(map.size == 1 && map[successor] == 2 && map.containsKey(function))
+        check(map.remove(successor) == 2 && map.isEmpty())
+        val task = System.Threading.Tasks.TaskCompletionSource1<(Int) -> Int>()
+        task.SetResult(successor)
+        check(task.Task.Result(1) == 2)
+    }
+
+    @TestAttribute
+    fun explicitDelegateCastDoesNotConvertAFunctionObject() {
+        val value: Any = Successor()
+        val failed = try { value as System.Func2<Int, Int>; false } catch (_: ClassCastException) { true }
+        check(failed)
+    }
 }
