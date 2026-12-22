@@ -27,7 +27,11 @@ private class ListReader : IListReader {
         check(!values.isEmpty() && values[0] == 7 && values.first() == 7 && 7 in values)
         return (list as Collection<*>).size
     }
-    override fun <T> ReadAs(list: Any?): Int = (list as List<T>).size
+    override fun <T> ReadAs(list: Any?): Int {
+        val values = list as List<T>
+        check(!values.isEmpty() && values[0] == values.first())
+        return countOf(values)
+    }
 }
 
 class ProjectedViewCacheTests {
@@ -58,6 +62,20 @@ class ProjectedViewCacheTests {
             failure<IllegalStateException> { (mutable as Collection<*>).size }
             check((entries as List<*>).size == 1 && (entries as List<*>)[0] == "list")
             check((entries as Collection<*>).size == 1 && !(entries as Collection<*>).isEmpty())
+        }
+    }
+
+    @TestAttribute fun setsAndCollectionsKeepTheirOwnSelection() {
+        val source: Any = CollectionStorageInterop.MutableSetAndReadOnlyList()
+        val plain: Any = hashSetOf(7, 9)
+        repeat(READS) {
+            check((source as Set<*>).size == 3 && !(source as Set<*>).isEmpty() && "b" in (source as Set<*>))
+            check((source as MutableSet<*>).size == 3 && (source as Set<String>).toList().sorted() == listOf("a", "b", "c"))
+            check((source as List<*>).size == 2 && (source as Collection<Int>).size == 2)
+            check((source as Collection<String>).size == 3)
+            failure<IllegalStateException> { (source as Collection<*>).size }
+            check((plain as Set<Any>).size == 2 && (plain as MutableSet<Int>).size == 2 && (plain as Collection<*>).size == 2)
+            check((plain as Set<*>).sumOf { it as Int } == 16)
         }
     }
 
@@ -118,6 +136,19 @@ class ProjectedViewCacheTests {
             failure<UnsupportedOperationException> { list[1] }
             check(((first as Any) as Collection<*>).size == 2 && other.size == 3)
             first.IsList = true
+        }
+        // An operation asks for the raw list only when it uses it.
+        repeat(READS) {
+            first.ListQuestions = 0
+            check(!list.iterator().hasNext())
+            check(first.ListQuestions == 0)
+        }
+        val mutable = (first as Any) as MutableList<Any?>
+        repeat(READS) { read ->
+            first.ListQuestions = 0
+            mutable.add(0, "new")
+            // At most the test, the cast and the call itself.
+            check(first.Inserted == read + 1 && first.ListQuestions <= 3)
         }
     }
 

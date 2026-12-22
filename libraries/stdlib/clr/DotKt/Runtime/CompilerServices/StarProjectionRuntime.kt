@@ -137,6 +137,9 @@ internal interface StarProjectionType {
     @property:kotlin.clr.ClrProperty(kotlin.clr.READ, "Module")
     val module: StarProjectionModule
 
+    @property:kotlin.clr.ClrProperty(kotlin.clr.READ, "IsCollectible")
+    val isCollectible: Boolean
+
     @kotlin.clr.ClrIntrinsic("GetGenericTypeDefinition")
     fun getGenericTypeDefinition(): StarProjectionType
 
@@ -973,8 +976,8 @@ private fun erasedMutableCollectionMethod(receiver: Any, name: String, parameter
 private fun preferredCollectionElement(view: StarProjectionType?): StarProjectionType? =
     view?.getGenericArguments()?.singleOrNull()
 
-private fun erasedMutableListView(receiver: Any, sourceWitness: Any? = null): StarProjectionType? =
-    projectedViewSelection(receiver, sourceWitness as? StarProjectionType, 6).view
+private fun mutableListSelection(receiver: Any, sourceWitness: Any?): ProjectedViewSelection =
+    projectedViewSelection(receiver, sourceWitness as? StarProjectionType, 6)
 
 // bir2cir supplies trusted map-only class-alias storage definitions, exactly as for collection classifiers.
 // Cache those physical type tokens; do not infer Kotlin storage meaning from runtime CLR class names.
@@ -999,7 +1002,7 @@ private fun hasExactFace(faces: Array<StarProjectionType>, face: StarProjectionT
     return false
 }
 
-private fun rawListIsMapStorage(receiver: Any): Boolean {
+internal fun rawListIsMapStorage(receiver: Any): Boolean {
     for (face in collectionMapStorageFaces(receiver.starProjectionRuntimeType())) {
         if (face.fullName == "System.Collections.IList") return true
     }
@@ -1126,7 +1129,7 @@ internal fun projectedListCountErased(receiver: Any): Int = projectedListViewCou
 
 private fun projectedListViewCount(receiver: Any, preferred: StarProjectionType?): Int {
     val selection = projectedViewSelection(receiver, preferred, 3)
-    if (selection.rawList) return (receiver as StarProjectionRawList).count
+    if (selection.view == null && receiver is StarProjectionRawList && !selection.rawListIsStorage(receiver)) return receiver.count
     if (selection.view == null) throw UnsupportedOperationException("Projected receiver has no CLR List surface")
     return projectedViewCount(receiver, selection)
 }
@@ -1184,8 +1187,7 @@ internal fun selectProjectedView(receiver: Any, preferred: StarProjectionType?, 
                 excludeDictionaryStorage = family != 4, elementWitness = element)
         }
     }
-    return ProjectedViewSelection(family, view, view == null && (family == 3 || family == 6)
-        && receiver is StarProjectionRawList && !rawListIsMapStorage(receiver))
+    return ProjectedViewSelection(family, view)
 }
 
 private fun projectedOperationFamily(receiver: Any, sourceWitness: Any?, family: Int): StarProjectionType? =
@@ -1303,7 +1305,7 @@ internal fun projectedViewCountErased(receiver: Any, preferredView: Any?, family
     val mutable = family == 4 || family == 5 || family == 6
     val selection = projectedViewSelection(receiver, preferred, if (mutable) family else 0)
     if (selection.view != null) return projectedViewCount(receiver, selection)
-    if (selection.rawList) return (receiver as StarProjectionRawList).count
+    if (family == 6 && receiver is StarProjectionRawList && !selection.rawListIsStorage(receiver)) return receiver.count
     if (family != 4 && family != 6 && receiver is StarProjectionRawCollection) return receiver.count
     throw UnsupportedOperationException(if (mutable) "Projected receiver has no mutable CLR collection surface"
         else "Projected receiver has no CLR Collection surface")
@@ -1312,7 +1314,7 @@ internal fun projectedViewCountErased(receiver: Any, preferredView: Any?, family
 @PublishedApi
 internal fun projectedMutableListCountErased(receiver: Any): Int {
     val selection = projectedViewSelection(receiver, null, 6)
-    if (selection.rawList) return (receiver as StarProjectionRawList).count
+    if (selection.view == null && receiver is StarProjectionRawList && !selection.rawListIsStorage(receiver)) return receiver.count
     if (selection.view == null) throw UnsupportedOperationException("Projected receiver has no mutable CLR List surface")
     return projectedViewCount(receiver, selection)
 }
@@ -1375,9 +1377,10 @@ internal fun projectedListGetErased(receiver: Any, index: Int): Any? = projected
 internal fun projectedListItemGetter(list: StarProjectionType): StarProjectionMethod =
     erasedProjectedMethod(list, "get_Item", 1)
 
-private fun projectedListItem(receiver: Any, selection: ProjectedViewSelection, index: Int): Any? {
-    if (selection.rawList) return (receiver as StarProjectionRawList).get(index)
-    if (receiver is KotlinListGetSource && receiver.dotktListUsesSourceGet(selection.view!!))
+private fun projectedListItem(receiver: Any, selection: ProjectedViewSelection, index: Int, missing: String): Any? {
+    if (selection.view == null && receiver is StarProjectionRawList && !selection.rawListIsStorage(receiver)) return receiver.get(index)
+    val list = selection.view ?: throw UnsupportedOperationException(missing)
+    if (receiver is KotlinListGetSource && receiver.dotktListUsesSourceGet(list))
         return receiver.dotktListGetValue(index)
     return try {
         selection.item().invoke(receiver, arrayOf(index))
@@ -1390,9 +1393,7 @@ private fun projectedListItem(receiver: Any, selection: ProjectedViewSelection, 
 @DynamicDependencyAttribute(DynamicallyAccessedMemberTypes.PublicProperties, "System.Collections.Generic.IReadOnlyList`1", "System.Runtime")
 internal fun projectedListViewGetErased(receiver: Any, preferredView: Any?, index: Int): Any? {
     val selection = projectedViewSelection(receiver, preferredView as StarProjectionType?, 3)
-    if (selection.view == null && !selection.rawList)
-        throw UnsupportedOperationException("Projected receiver has no CLR List surface")
-    return projectedListItem(receiver, selection, index)
+    return projectedListItem(receiver, selection, index, "Projected receiver has no CLR List surface")
 }
 
 @PublishedApi
@@ -1455,20 +1456,18 @@ internal fun mutableCollectionReplaceErased(receiver: Any, elements: Array<Any?>
 
 @PublishedApi
 internal fun mutableListGetErased(receiver: Any, index: Int, sourceWitness: Any? = null): Any? {
-    val selection = projectedViewSelection(receiver, sourceWitness as? StarProjectionType, 6)
-    if (selection.view == null && !selection.rawList)
-        throw UnsupportedOperationException("Projected receiver has no mutable CLR List surface")
-    return projectedListItem(receiver, selection, index)
+    val selection = mutableListSelection(receiver, sourceWitness)
+    return projectedListItem(receiver, selection, index, "Projected receiver has no mutable CLR List surface")
 }
 
 @PublishedApi
 internal fun mutableListSetErased(receiver: Any, index: Int, element: Any?, sourceWitness: Any? = null) {
-    val view = erasedMutableListView(receiver, sourceWitness)
-    if (view == null && receiver is StarProjectionRawList && !rawListIsMapStorage(receiver)) {
+    val selection = mutableListSelection(receiver, sourceWitness)
+    if (selection.view == null && receiver is StarProjectionRawList && !selection.rawListIsStorage(receiver)) {
         receiver.set(index, element)
         return
     }
-    val list = view ?: throw UnsupportedOperationException("Projected receiver has no mutable CLR List surface")
+    val list = selection.view ?: throw UnsupportedOperationException("Projected receiver has no mutable CLR List surface")
     try {
         erasedProjectedMethod(list, "set_Item", 2).invoke(receiver, arrayOf(index, element))
     } catch (failure: StarProjectionInvocationException) {
@@ -1480,13 +1479,13 @@ internal fun mutableListSetErased(receiver: Any, index: Int, element: Any?, sour
 internal fun mutableListAddErased(receiver: Any, element: Any?, sourceWitness: Any?): Boolean {
     val slots = receiver as? KotlinMutableCollectionAddSlot
     if (slots != null) return slots.dotktAdd(element)
-    val view = erasedMutableListView(receiver, sourceWitness)
-    if (view == null && receiver is StarProjectionRawList && !rawListIsMapStorage(receiver)) {
+    val selection = mutableListSelection(receiver, sourceWitness)
+    if (selection.view == null && receiver is StarProjectionRawList && !selection.rawListIsStorage(receiver)) {
         val before = receiver.count
         receiver.add(element)
         return receiver.count != before
     }
-    val list = view ?: throw UnsupportedOperationException("Projected receiver has no mutable CLR List surface")
+    val list = selection.view ?: throw UnsupportedOperationException("Projected receiver has no mutable CLR List surface")
     var collection: StarProjectionType? = null
     for (parent in list.getInterfaces()) {
         if (parent.isGenericType && parent.getGenericTypeDefinition().fullName == "System.Collections.Generic.ICollection`1") {
@@ -1513,12 +1512,12 @@ internal fun trySourceListInsert(receiver: Any, nativeFace: Any, index: Int, ele
 @PublishedApi
 @DynamicDependencyAttribute(DynamicallyAccessedMemberTypes.PublicMethods, "System.Collections.Generic.IList`1", "System.Runtime")
 internal fun mutableListInsertErased(receiver: Any, index: Int, element: Any?, sourceWitness: Any? = null) {
-    val view = erasedMutableListView(receiver, sourceWitness)
-    if (view == null && receiver is StarProjectionRawList && !rawListIsMapStorage(receiver)) {
+    val selection = mutableListSelection(receiver, sourceWitness)
+    if (selection.view == null && receiver is StarProjectionRawList && !selection.rawListIsStorage(receiver)) {
         receiver.insert(index, element)
         return
     }
-    val list = view ?: throw UnsupportedOperationException("Projected receiver has no mutable CLR List surface")
+    val list = selection.view ?: throw UnsupportedOperationException("Projected receiver has no mutable CLR List surface")
     if (trySourceListInsert(receiver, list, index, element)) return
     try {
         erasedProjectedMethod(list, "Insert", 2).invoke(receiver, arrayOf(index, element))
@@ -1530,12 +1529,12 @@ internal fun mutableListInsertErased(receiver: Any, index: Int, element: Any?, s
 @PublishedApi
 @kotlin.clr.ClrRetainMethodMetadata("RemoveAt(System.Int32)", System.Collections.Generic.IList::class)
 internal fun mutableListRemoveAtErased(receiver: Any, index: Int, sourceWitness: Any? = null) {
-    val view = erasedMutableListView(receiver, sourceWitness)
-    if (view == null && receiver is StarProjectionRawList && !rawListIsMapStorage(receiver)) {
+    val selection = mutableListSelection(receiver, sourceWitness)
+    if (selection.view == null && receiver is StarProjectionRawList && !selection.rawListIsStorage(receiver)) {
         receiver.removeAt(index)
         return
     }
-    val list = view ?: throw UnsupportedOperationException("Projected receiver has no mutable CLR List surface")
+    val list = selection.view ?: throw UnsupportedOperationException("Projected receiver has no mutable CLR List surface")
     try {
         erasedProjectedMethod(list, "RemoveAt", 1).invoke(receiver, arrayOf(index))
     } catch (failure: StarProjectionInvocationException) {
