@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build and run one repro against one DotKt SDK, and write a one-line verdict.
 #   tests/retest/run.sh <repro> [sdk-version]      (default 0.9.41)
-# Environment: DOTKTX_COROUTINES_VERSION, DOTKT_LOCAL_FEED (a `make pack` feed used for DotKt.*), RETEST_OUT.
+# Environment: DOTKTX_COROUTINES_VERSION, RETEST_OUT, DOTKT_LOCAL_FEED: a directory with DotKt.* packages. When it has DotKtX.*
+# packages too, they replace the published ones.
 # Exit 0: every check passed (the bug is gone). Exit 1: BROKEN (build error or failed check), or BLOCKED (a published
 # DotKtX package is not readable by this SDK, so the repro never got to its own code).
 set -uo pipefail
@@ -22,12 +23,22 @@ rm -rf "$out"; mkdir -p "$out/src"; out="$(cd "$out" && pwd)"
 cp -R "$here/$repro/." "$out/src/"; cp "$here/Directory.Build.props" "$out/src/"
 [[ -d "$out/src/app" ]] && cp "$here/_shared/Check.kt" "$out/src/app/"
 
-local_source=''; local_map=''; dotkt_pattern='<package pattern="DotKt.*" />'
+versions=(); local_source=''; local_map=''; dotkt_pattern='<package pattern="DotKt.*" />'
 if [[ -n "${DOTKT_LOCAL_FEED:-}" ]]; then
 	# The packed SDK reuses a released version number: keep it out of the shared package cache.
 	export NUGET_PACKAGES="${NUGET_PACKAGES:-$out/../packages}"
 	local_source="<add key=\"local\" value=\"$DOTKT_LOCAL_FEED\" />"
-	local_map='<packageSource key="local"><package pattern="DotKt.*" /></packageSource>'; dotkt_pattern=''
+	dotkt_pattern=''; local_map='<package pattern="DotKt.*" />'
+	# An exact name wins over the pattern DotKtX.*, so a package that the feed does not have still comes from the published feed.
+	while read -r id version; do
+		local_map+="<package pattern=\"$id\" />"
+		case "$id" in
+			DotKtX.Coroutines) coroutines="$version" ;;
+			DotKtX.AndroidX.Compose.Runtime) versions+=("-p:DotKtXComposeVersion=$version") ;;
+			DotKtX.Serialization.Core) versions+=("-p:DotKtXSerializationVersion=$version") ;;
+		esac
+	done < <(ls "$DOTKT_LOCAL_FEED" | sed -nE 's/^(DotKtX\.[A-Za-z.]+)\.([0-9]+\.[0-9]+\.[0-9]+.*)\.nupkg$/\1 \2/p')
+	local_map="<packageSource key=\"local\">$local_map</packageSource>"
 fi
 cat > "$out/src/nuget.config" <<XML
 <configuration>
@@ -47,7 +58,7 @@ JSON
 
 export MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 cd "$out/src/app"
-if ! dotnet build -c Release -v m -o "$out/bin" "-p:DotKtXCoroutinesVersion=$coroutines" > "$out/build.log" 2>&1; then
+if ! dotnet build -c Release -v m -o "$out/bin" "-p:DotKtXCoroutinesVersion=$coroutines" ${versions[@]+"${versions[@]}"} > "$out/build.log" 2>&1; then
 	phase=build
 	detail="$(grep -E 'error|bir2cir:|ilemit:|Unhandled|Exception' "$out/build.log" | grep -vE '^ *[0-9]+ Error|MSB3073.*exited|warning|ref-reader collapse|bir2cir: lowered' | sort -u | head -4 | sed -E "s|$out/src/||g; s/ \[[^]]*ktproj\]$//")"
 	[[ -n "$detail" ]] || detail="$(tail -5 "$out/build.log")"

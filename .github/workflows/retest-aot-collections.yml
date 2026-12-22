@@ -1,6 +1,6 @@
 # tests/retest/aot-collections: collection operations under NativeAOT compared with the JIT.
-# By hand, with the packages of a verify run instead of released 0.9.41:
-#   gh workflow run retest-aot-collections.yml -R BierDav/dotkt --ref clr/retest-0.9.41 -f run=<verify run id>
+# By hand, with the packages of a patched build or a verify run instead of released 0.9.41:
+#   gh workflow run retest-aot-collections.yml -R BierDav/dotkt --ref clr/retest-0.9.41 -f run=build:5
 name: retest-aot-collections
 
 permissions:
@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       run:
-        description: Id of a verify run with the ci-nuget-feed artifact (empty = released 0.9.41)
+        description: build:<n> or run:<verify run id>, see tests/retest/all.sh (empty = released 0.9.41)
         default: ''
 
 concurrency:
@@ -33,7 +33,7 @@ jobs:
         with: { distribution: temurin, java-version: '21' }
       - run: |
           sdk=0.9.41
-          if [[ -n "$RUN" ]]; then gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n ci-nuget-feed -D feed; sdk="$PWD/feed"; fi
+          if [[ -n "$RUN" ]]; then sdk="$(tests/retest/all.sh --feed "$RUN")"; fi
           tests/retest/aot-collections/run.sh build "$sdk" work
         env:
           GH_TOKEN: ${{ github.token }}

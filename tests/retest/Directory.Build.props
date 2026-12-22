@@ -2,6 +2,8 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <IsPackable>false</IsPackable>
+    <DotKtXComposeVersion Condition="'$(DotKtXComposeVersion)' == ''">0.1.6</DotKtXComposeVersion>
+    <DotKtXSerializationVersion Condition="'$(DotKtXSerializationVersion)' == ''">0.1.0</DotKtXSerializationVersion>
     <DotKtKotcOptions>-opt-in=kotlin.contracts.ExperimentalContracts</DotKtKotcOptions>
   </PropertyGroup>
 </Project>
