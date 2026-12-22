@@ -95,8 +95,38 @@ static partial class ForeignStarProjectionBinding
                 },
                 "reflection operands or helper signature lost the selected runtime TypeDef or its reference view");
         }
-        Require(_closedViewHints["preferred"] == exactList && _bindProjectedHelpers == false,
-            "typed initial capture changed the closed-view hint or enabled late-only helper binding");
+        Require(!_bindProjectedHelpers, "initial binding enabled late-only helper binding");
+
+        // One name, several declarations: across files, across functions, and in sibling or nested blocks of one
+        // function. Every read keeps the facts of its own declaration.
+        BirVariable Declare(TypeNode type, TypeNode initial) => new() { Name = "repeated", Type = type,
+            Init = Expr(new BirCast { Type = initial, E = Expr(new BirLocal { Name = "input" }) }) };
+        BirExpressionStatement Count() => SourceStatement(count with { Recv = Expr(new BirLocal { Name = "repeated" }) });
+        BirFileDeclaration Repeating(params IBirStatement[][] bodies) => new() { FileClass = "probe.Repeated",
+            Types = Array.Empty<IBirTypeDeclaration>(), Methods = bodies.Select((body, index) => new BirFunctionDeclaration {
+                Name = "f" + index, Params = Array.Empty<BirParameter>(), Ret = new TypeNode.Fqn("kotlin.Unit"), Body = body,
+            }).ToArray() };
+        var intList = exactList with { Args = [Int] };
+        BirExpressionStatement first = Count(), second = Count(), after = Count(), mutated = Count(), other = Count();
+        BirLocal nestedRead = new() { Name = "repeated", Sty = String }, parameterRead = new() { Name = "repeated", Sty = String };
+        var parameterized = Repeating([SourceStatement(parameterRead)]);
+        parameterized.Methods.Value[0].Params = new[] { new BirParameter { Name = "repeated", Type = String } };
+        ApplyAll(new[] {
+            Repeating([Declare(list, exactList), first,
+                    SourceStatement(SourceBlock(new IBirStatement[] { Declare(String, String) }, nestedRead)), after],
+                [new BirBlock { Body = new IBirStatement[] { Declare(list, exactList) } },
+                    new BirBlock { Body = new IBirStatement[] { Declare(list, intList), second } }],
+                [Declare(list, exactList), new BirSetLocal { Name = "repeated", Value = Expr(new BirLocal { Name = "input" }) }, mutated]),
+            Repeating([Declare(list, intList), other]), parameterized,
+        }, new Dictionary<string, string>(), refs, null, (type, _) => type, type => type, _ => { });
+        TypeNode PreferredView(BirExpressionStatement statement) =>
+            ((BirCallStatic)((BirCast)statement.Expr.Value).E.Value).Args.Value[1] is BirClassReference { Type.Value: TypeNode.Fqn view }
+                ? view.Args[0] : null;
+        Require(PreferredView(first) == String && PreferredView(after) == String && PreferredView(second) == Int
+            && PreferredView(other) == Int && PreferredView(mutated) == null,
+            "a local took its preferred view, or its mutability, from another declaration of the same name");
+        Require(nestedRead.Sty.Value == String && parameterRead.Sty.Value == String,
+            "a local took its type from another declaration of the same name");
 
         // Verify the pointer/clone/write-back order directly using the actual
         // public field of a shipped CLR generic value type.
@@ -155,10 +185,10 @@ static partial class ForeignStarProjectionBinding
 
         // Initial reset and late continuation are the same shared state policy.
         var adapterNumber = _nextDelegateAdapter;
-        BeginBinding(null, new(), resetUsage: false);
+        BeginBinding(null, resetUsage: false);
         Require(UsedRuntimeFallback && _nextDelegateAdapter == adapterNumber && _bindProjectedHelpers,
             "late entry reset initial runtime usage or adapter-name allocation");
-        BeginBinding(null, new(), resetUsage: true);
+        BeginBinding(null, resetUsage: true);
         Require(!UsedRuntimeFallback && _nextDelegateAdapter == 0 && !_bindProjectedHelpers,
             "a new initial entry retained preceding module usage/counters");
         Console.WriteLine("[owning foreign projection] self-test OK (exact native tokens/hints, nullable identity, value write-back, typed adapter materialization, reset/late clock)");

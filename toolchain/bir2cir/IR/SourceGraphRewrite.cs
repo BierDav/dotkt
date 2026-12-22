@@ -33,4 +33,28 @@ static partial class SourceGraphRewrite
             return rewrite(node, scope);
         }
     }
+
+    // The same environment for an in-place walk that keeps its own fact per
+    // declaration. The visitor returns the environment of the next statement.
+    internal static void VisitChildren<T>(BirGraphValue node, ImmutableDictionary<string, T> scope,
+        Func<BirGraphSlot, ImmutableDictionary<string, T>, ImmutableDictionary<string, T>> visit)
+    {
+        var childScope = scope;
+        node.VisitSourceParameters((name, _) => childScope = childScope.Remove(name));
+        var bound = node switch {
+            BirForIn loop => loop.Var.OrDefault(), BirForArray loop => loop.Var.OrDefault(),
+            BirCatch handler => handler.Var.OrDefault(), _ => null,
+        };
+        node.VisitSourceChildren(slot => visit(slot, childScope), region => {
+            var current = bound == null ? childScope : childScope.Remove(bound);
+            var statements = region.Statements;
+            for (var index = 0; index < statements.Length; index++)
+            {
+                var at = index;
+                current = visit(new BirGraphSlot(() => (BirGraphValue)statements[at],
+                    replacement => statements[at] = (IBirStatement)replacement), current);
+            }
+            if (region.Result is { } result) visit(result, current);
+        });
+    }
 }
