@@ -84,7 +84,7 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 59 | A property reference as the result of a suspend lambda, used as a function: `val f: (Item) -> Int = start { Item::size }` | 59 | broken | **broken** | **broken** |
 | 60 | A suspend function value with a `CharSequence` parameter: a `StringBuilder` as the argument; 60b: also a `String`, in a project with its own `CharSequence` class | 60, 60b | broken; 60b works | **broken; 60b regression** | **broken** |
 | 61 | A suspend inline function with a `crossinline` suspend lambda, in a generic member of a generic class, when the lambda uses a value of both type parameters | 61; control 61b | broken | **broken** | **broken** |
-| 62 | `arrayOfNulls<Int>(n) as Array<Int>`, so also `combine(listOf(flows)) { array -> … }` with a value type | 62 | broken | **broken** | **broken** |
+| 62 | `arrayOfNulls<Int>(n) as Array<Int>`, so also `combine(listOf(flows)) { array -> … }` with a value type | 62; 62b without coroutines | broken | **broken** | **broken** |
 | 63 | A string from a .NET member without nullable annotations, passed directly to a stdlib function that takes a `CharSequence`: `server.Text().split(" ")` | 63 | broken | **broken** | **broken** |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** |
 
@@ -317,10 +317,13 @@ the next builds. The same for 42 with an early exit in a suspend function; the o
     *Code:* `StringCharSequenceBridge.Source.cs:307` converts the arguments of `BirDelegateInvoke`; a call of a suspend function value is probably another node.
 61. `InvalidCastException` between the two types, for nested lambdas also `TypeLoadException`; with two equal types it is right. The flow operators
     `map`, `filter` and `transform` are right (61b). *Workaround:* a type parameter less, or no `crossinline`. *Code:* not found.
-62. `InvalidCastException: Object[] -> Int32[]`. `Array<Int>` is an `int[]`, `Array<Int?>` an `object[]`. Perhaps a limit of that design. `combine(a, b) { x, y -> }` up to five flows is right.
+62. `InvalidCastException: Object[] -> Int32[]`. `Array<Int>` is an `int[]`, `Array<Int?>` an `object[]`. No cast converts one to the other (`docs/dotkt-semantics.md`,
+    nullable arrays), so this may be deliberate. `combine(a, b) { x, y -> }` with up to five flows is right. *Workaround:* a list of `Flow<Any>`.
 63. `EntryPointNotFoundException`. With `#nullable enable` in the C# code it is right, also `?.` and `?: ""`. *Workaround:* `val s: String = …`; without the type
     it still fails. *Code:* `SelectCharSequenceConversion` in `StringCharSequenceBridge.cs:95` accepts `String` and `String?`, not the platform type. For a
     `StringBuilder` it does. Whether 16 has the same cause is open.
+
+57 to 61 and 63 are the same on main at a14aa08d and in build 6; so is 62b on main and 62 in build 6. In 60b, 0.9.37 is right.
 
 **Patched build 6** (0.9.42-bierdav.6) against 0.9.41, Linux x64: nothing is worse. Fixed besides what build 5 fixes: 45, 25, 51
 with every shape (51a–51l) and one check of 50 (a variable assigned in a local function). The regressions of build 5 are gone: 41,
