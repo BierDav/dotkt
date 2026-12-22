@@ -26,10 +26,14 @@ public sealed class DynamicList : IDynamicInterfaceCastable
 {
     public bool IsList = true;
     public int Size;
+    public int Inserted;
+    /// <summary>How often this instance was asked whether it is an IList.</summary>
+    public int ListQuestions;
 
     bool IDynamicInterfaceCastable.IsInterfaceImplemented(RuntimeTypeHandle handle, bool throwIfNotImplemented)
     {
         var type = Type.GetTypeFromHandle(handle);
+        if (type == typeof(IList)) ListQuestions++;
         var implemented = type == typeof(IEnumerable) || type == typeof(ICollection) || IsList && type == typeof(IList);
         return implemented || (throwIfNotImplemented ? throw new InvalidCastException() : false);
     }
@@ -50,7 +54,7 @@ public sealed class DynamicList : IDynamicInterfaceCastable
         void IList.Clear() => throw new NotSupportedException();
         bool IList.Contains(object value) => false;
         int IList.IndexOf(object value) => -1;
-        void IList.Insert(int index, object value) => throw new NotSupportedException();
+        void IList.Insert(int index, object value) => ((DynamicList)(object)this).Inserted++;
         void IList.Remove(object value) => throw new NotSupportedException();
         void IList.RemoveAt(int index) => throw new NotSupportedException();
         IEnumerator IEnumerable.GetEnumerator() => Array.Empty<object>().GetEnumerator();
@@ -101,7 +105,10 @@ public interface IListReader
 
 public static class CollectibleLists
 {
-    /// <summary>Whether a collectible type unloads after it was the receiver's type and a static element type.</summary>
+    /// <summary>
+    /// Whether a collectible type unloads after it was the receiver's type, the element type of a receiver that is
+    /// read through long-lived static views, and a static element type itself.
+    /// </summary>
     public static bool UnloadsAfterReads(IListReader reader)
     {
         var type = ReadCollectible(reader);
@@ -121,9 +128,11 @@ public static class CollectibleLists
         var type = module.DefineType("CollectibleList", TypeAttributes.Public, typeof(List<int>)).CreateType();
         var list = (List<int>)Activator.CreateInstance(type);
         list.Add(7);
+        var elements = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(type));
+        elements.Add(list);
         var readAs = typeof(IListReader).GetMethod("ReadAs").MakeGenericMethod(type);
         for (var read = 0; read < 5; read++)
-            if (reader.Read(list) != 1 || (int)readAs.Invoke(reader, new object[] { new List<int> { 1, 2, 3 } }) != 3)
+            if (reader.Read(list) != 1 || reader.ReadAs<object>(elements) != 1 || (int)readAs.Invoke(reader, new object[] { new List<int> { 1, 2, 3 } }) != 3)
                 throw new InvalidOperationException("Wrong count");
         return new WeakReference(type);
     }

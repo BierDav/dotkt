@@ -7,7 +7,7 @@ package DotKt.Runtime.CompilerServices
 internal fun canUseExactMutableView(receiver: Any, sourceView: Any?, family: Int): Boolean {
     if (sourceView == null) return false
     val preferred = sourceView as StarProjectionType
-    val cell = projectedViewCell(receiver, preferred) ?: return false
+    val cell = projectedViewCell(receiver, preferred, storesTypes = false) ?: return false
     val bit = 1 shl family
     // Publish allowed before the release store to known; a hit's acquire read needs no monitor.
     if ((cell.known and bit) != 0) return (cell.allowed and bit) != 0
