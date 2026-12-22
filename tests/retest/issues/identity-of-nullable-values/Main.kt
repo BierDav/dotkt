@@ -1,11 +1,19 @@
+@file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+import kotlin.concurrent.atomics.AtomicReference
+
 enum class Level { LOW, HIGH }
 
-fun same(a: Level?, b: Level?) = a === b
+fun nullable(a: Level?, b: Level?) = a === b
 fun isHigh(a: Level?) = a === Level.HIGH
-fun sameNumber(a: Int?, b: Int?) = a === b
+fun any(a: Any, b: Any) = a === b
+fun <T> generic(a: T, b: T) = a === b
+fun number(a: Int?, b: Int?) = a === b
 
 fun main() {
-    println(same(Level.LOW, Level.HIGH))
+    println(nullable(Level.LOW, Level.HIGH))
     println(isHigh(Level.HIGH))
-    println(sameNumber(5, 6))
+    println(any(Level.HIGH, Level.HIGH))
+    println(generic(Level.HIGH, Level.HIGH))
+    println(AtomicReference(Level.LOW).compareAndSet(Level.LOW, Level.HIGH))
+    println(number(5, 6))
 }
