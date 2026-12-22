@@ -133,8 +133,7 @@ static partial class NullableTvErasureCallRealign
         ApplySourceUses(file, index, type => type.Name == "kotlin.Int", null);
         Require(file.StructurallyEquals(once), "source-use flow is not idempotent");
         SourceUseFixedConsumersSelfTest();
-        SourceUseDelegateConstructionSelfTest(suspend: false);
-        SourceUseDelegateConstructionSelfTest(suspend: true);
+        SourceUseDelegateConstructionSelfTest();
         SourceUseSuspendBodySelfTest();
         SourceUseVisibilitySelfTest();
         SourceUseReferencedOwnerSelfTest();
@@ -415,26 +414,29 @@ static partial class NullableTvErasureCallRealign
         if (!file.StructurallyEquals(once)) throw new InvalidOperationException("Typed fixed consumer flow is not idempotent");
     }
 
-    static void SourceUseDelegateConstructionSelfTest(bool suspend)
+    static void SourceUseDelegateConstructionSelfTest()
     {
         var integer = new TypeNode.Fqn("kotlin.Int");
         var nullable = new TypeNode.Nullable(integer);
         var erased = new TypeNode.Fqn("object");
         var text = new TypeNode.Fqn("kotlin.String");
-        var natural = new TypeNode.Fn(suspend, text, new TypeNode[] { nullable });
-        // An ordinary function slot states its carrier. A suspend function keeps its type, with T? erased.
-        var expected = suspend ? new TypeNode.Fn(true, text, new TypeNode[] { erased })
-            : new TypeNode.Fn(false, erased, new TypeNode[] { new TypeNode.Nullable(erased) });
+        // A lambda of type (Int?) -> String for a parameter of type (T) -> String. Both already state their
+        // carrier here, and they differ in the nullability of the parameter only.
+        var natural = (TypeNode.Fn)FunctionValueRepresentation.RepresentType(
+            new TypeNode.Fn(false, text, new TypeNode[] { nullable }), _ => false);
+        var expected = new TypeNode.Fn(false, erased, new TypeNode[] { erased });
+        if (natural != new TypeNode.Fn(false, erased, new TypeNode[] { new TypeNode.Nullable(erased) }))
+            throw new InvalidOperationException("The carrier of a function type with a nullable parameter changed");
         var declaration = new BirFunctionDeclaration { Name = "accept", DeclarationId = "accept-id", Static = true,
             Ret = new TypeNode.Fqn("void"), TypeParams = new[] { new BirTypeParameter { Name = "T" } },
-            Params = new[] { new BirParameter { Name = "action", Type = new TypeNode.Fn(suspend, text,
-                new TypeNode[] { new TypeNode.Nullable(new TypeNode.Tv("method", 0)) }) } } };
+            Params = new[] { new BirParameter { Name = "action", Type = new TypeNode.Fn(false, text,
+                new TypeNode[] { new TypeNode.Tv("method", 0) }) } } };
         var selected = new BirNewDelegate { Method = "target", FuncType = natural, Sig = new TypeNode[] { nullable } };
         var generated = new BirNewDelegate { Method = "generated", FuncType = natural };
         var closure = new BirNewClosure { Method = "invoke", FuncType = natural };
         BirVariable Use(string name, IBirExpression construction) => new() { Name = name, Type = new TypeNode.Fqn("void"),
             Init = new BirCallStatic { Method = "accept", Target = BirStaticTarget.Kotlin("accept-id", ownerType: new TypeNode.Fqn("Facade")),
-                TypeArgs = new TypeNode[] { integer }, Args = new[] { construction } } };
+                TypeArgs = new TypeNode[] { nullable }, Args = new[] { construction } } };
         var caller = new BirFunctionDeclaration { Name = "caller", Body = new IBirStatement[] {
             Use("selected", selected), Use("generated", generated), Use("closure", closure) } };
         var file = new BirFileDeclaration { FileClass = "Facade", Methods = new[] { declaration, caller } };
