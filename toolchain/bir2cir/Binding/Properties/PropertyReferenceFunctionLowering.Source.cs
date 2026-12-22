@@ -124,7 +124,7 @@ static partial class PropertyReferenceFunctionLowering
 
         static void CollectLocals(BirGraphValue node, Dictionary<string, TypeNode> into)
         {
-            if (node == null || node is IBirExecutablePayload or BirLocalFunction or BirClosureDefinition or IBirTypeDeclaration)
+            if (node == null || node is IBirExecutablePayload or BirLocalFunction or BirClosureDefinition or BirNewSuspendLambda or IBirTypeDeclaration)
                 return;
             if (node is BirVariable variable && variable.Name.HasValue && variable.Type.HasValue)
                 into[variable.Name.Value] = variable.Type.Value;
@@ -146,6 +146,12 @@ static partial class PropertyReferenceFunctionLowering
                     ProcessBody(closure.Params.OrEmpty().Select(p => (p.Name.OrDefault(), p.Type.OrDefault())),
                         closure.Ret.OrDefault(), closure.Body.OrDefault());
                     return closure;
+                case BirNewSuspendLambda lambda:
+                    ProcessBody(lambda.Captures.OrEmpty().Select(c => (c.Name.OrDefault(), c.Type.OrDefault()))
+                            .Concat(lambda.Params.OrEmpty().Select(p => (p.Name.OrDefault(), p.Type.OrDefault()))),
+                        lambda.SuspendRet.OrDefault(), lambda.Body.OrDefault());
+                    lambda.VisitCurrentFrameSlots(slot => slot.Replace(ProcessNode(slot.Value, context)));
+                    return lambda;
             }
             if (node is BirCallInstance call && FunctionSlotInvoke(call, context) is { } invoke) node = invoke;
 
