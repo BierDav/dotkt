@@ -1,0 +1,4 @@
+<Project Sdk="DotKt.Sdk.Mpp">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+
+</Project>

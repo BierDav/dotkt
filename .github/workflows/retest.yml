@@ -1,0 +1,165 @@
+# Runs every repro in tests/retest as its own job, against the released SDK (gating) and against the SDK packed from
+# upstream main (informational). Red = the bug still exists. See tests/retest/README.md.
+name: retest
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [ clr/retest-0.9.41 ]
+  workflow_dispatch:
+    inputs:
+      sdk:
+        description: Released DotKt SDK version
+        default: '0.9.41'
+      upstream_ref:
+        description: tmyt/dotkt ref to pack
+        default: main
+
+concurrency:
+  group: retest-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SDK: ${{ inputs.sdk || '0.9.41' }}
+  UPSTREAM_REF: ${{ inputs.upstream_ref || 'main' }}
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      repros: ${{ steps.list.outputs.repros }}
+      upstream: ${{ steps.list.outputs.upstream }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        run: |
+          echo "repros=$(ls tests/retest | grep -E '^[0-9]' | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+          echo "upstream=$(git ls-remote https://github.com/tmyt/dotkt "refs/heads/$UPSTREAM_REF" | cut -f1)" >> "$GITHUB_OUTPUT"
+
+  released:
+    name: released / ${{ matrix.repro }}
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        repro: ${{ fromJSON(needs.list.outputs.repros) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - run: tests/retest/run.sh '${{ matrix.repro }}' "$SDK"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: released-${{ matrix.repro }}
+          path: |
+            build/retest/*/*/result.tsv
+            build/retest/*/*/*.log
+
+  real:
+    name: real / ${{ matrix.code }} / ${{ matrix.sdk }}
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: ${{ matrix.sdk == '0.9.37' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [ compose-animation, datetime ]
+        sdk: [ '0.9.41', '0.9.37' ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - run: |
+          dotnet tool install dotnet-ilverify --tool-path /tmp/ilverify --version 10.0.15
+          ILVERIFY=/tmp/ilverify/ilverify tests/retest/real/${{ matrix.code }}.sh '${{ matrix.sdk }}' "$RUNNER_TEMP/real"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-${{ matrix.code }}-${{ matrix.sdk }}
+          path: |
+            ${{ runner.temp }}/real/*.log
+            ${{ runner.temp }}/real/clr/*.log
+
+  pack-main:
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/cache@v4
+        id: feed
+        with:
+          path: build/nuget-feed
+          key: upstream-feed-${{ needs.list.outputs.upstream }}
+      - uses: actions/checkout@v4
+        if: steps.feed.outputs.cache-hit != 'true'
+        with: { repository: tmyt/dotkt, ref: '${{ needs.list.outputs.upstream }}' }
+      - uses: actions/setup-dotnet@v4
+        if: steps.feed.outputs.cache-hit != 'true'
+        with: { dotnet-version: '10.0.x' }
+      - uses: actions/setup-java@v4
+        if: steps.feed.outputs.cache-hit != 'true'
+        with: { distribution: temurin, java-version: '21' }
+      - name: Pack upstream main
+        if: steps.feed.outputs.cache-hit != 'true'
+        run: make pack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: upstream-feed
+          path: build/nuget-feed/
+          compression-level: 0
+          retention-days: 3
+
+  main:
+    name: main / ${{ matrix.repro }}
+    needs: [ list, pack-main ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        repro: ${{ fromJSON(needs.list.outputs.repros) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/download-artifact@v4
+        with: { name: upstream-feed, path: feed }
+      - run: |
+          version="$(ls feed | sed -nE 's/^DotKt\.Toolchain\.(.*)\.nupkg$/\1/p')"
+          DOTKT_LOCAL_FEED="$PWD/feed" tests/retest/run.sh '${{ matrix.repro }}' "$version"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: main-${{ matrix.repro }}
+          path: |
+            build/retest/*/*/result.tsv
+            build/retest/*/*/*.log
+
+  summary:
+    needs: [ list, released, main ]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: results }
+      - run: |
+          {
+            echo "upstream main: ${{ needs.list.outputs.upstream }}"
+            echo
+            echo '| Repro | SDK | Verdict | Phase | Detail |'
+            echo '|---|---|---|---|---|'
+            find results -name result.tsv -exec cat {} + | sort | sed 's/|/\\|/g' | awk -F'\t' '{printf "| %s | %s | %s | %s | %s |\n",$1,$2,$3,$4,$5}'
+          } | tee -a "$GITHUB_STEP_SUMMARY"

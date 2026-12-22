@@ -1,0 +1,4 @@
+<Project Sdk="DotKt.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup><PackageReference Include="DotKtX.Coroutines" Version="$(DotKtXCoroutinesVersion)" /></ItemGroup>
+</Project>
