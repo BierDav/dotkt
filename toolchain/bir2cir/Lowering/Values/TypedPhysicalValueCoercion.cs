@@ -564,7 +564,7 @@ static partial class TypedPhysicalValueCoercion
     // no longer names the function. Only a delegate or an object that implements the function can enter it.
     // This holds for implicit conversions; an explicit cast to a nominal delegate must still fail.
     static BirGraphValue ObjectFunctionView(BirGraphValue value, TypeNode source, TypeNode target, Index index) =>
-        index.References is { } references && !index.ReferenceBuild
+        index.References is { } references && !index.ReferenceBuild && !(value is IBirExpression operand && KotlinEqualityLowering.IsNull(operand))
             && Underlying(target) is TypeNode.Fqn slot && Underlying(source) is TypeNode.Fqn nominal && slot.Name != nominal.Name
             && !references.IsClrDelegate(nominal) && ClrMemberResolution.PhysicalFunctionShape(references, slot) is { } function
                 ? RuntimeFunctionCall(value, function.DelegateParams.Length, index) : null;
