@@ -61,7 +61,7 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 37 | A local function that writes a captured `var`, called with a suspend call in an argument | 37 | broken | **broken** | **broken** |
 | 38 | `break` or `continue` in the condition of a `do … while` | 38 | broken | **broken** | **broken** |
 | 39 | A spread argument with a suspend call behind it, `f("a", *list, fetch())` | 39 | works | **broken, regression** | **broken** |
-| 40 | `CharSequence` as a type argument: `1 to text`, `map.getValue(k)`, `list.filter { }`, member `tool.id(text)`; `list.contains(text)` is false | 40 | broken | **broken** | **broken** |
+| 40 | `CharSequence` as a type argument: `1 to text`, `map.getValue(k)`, `list.filter { }`, member `tool.id(text)`; `list.contains(text)` is false; a suspend `f<CharSequence>("abc")` (40b), any generic function when the project has its own `CharSequence` class (40c) | 40; 40b, 40c | broken | **broken** | **broken** |
 | 41 | A local `List<*>` `var` that is assigned again is read as its first value's type | 41 | not run | works | not run |
 | 42 | `stackBuffer { }` as a later operand of an expression | 42 | not run | **broken** | not run |
 | 43 | A nullable Kotlin function passed to a .NET delegate parameter: build error | 43a, 43b | build error | **broken** | **broken** |
@@ -76,9 +76,16 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 51 | An index or `contains` argument on a `List` with an early return, a condition, `try` or an inlined call: `list[i ?: return null]`, `list[list.count { … }]`; build error | 51a–51d, 51f, 51i–51k; controls 51e, 51g, 51h, 51l | works | **broken, regression** | **broken** |
 | 52 | `buffer[i] += x` and `buffer[i]++` on a `stackBuffer`: kotc stops | 52 | build error | **broken** | **broken** |
 | 53 | `is IntArray` and `as? IntArray` accept an array of enums; an array of unsigned numbers counts as the signed one | 53 | broken | **broken** | **broken** |
-| 54 | A suspend lambda that ends in a generic result `T?`, in a function with another return type: `withContext(io) { map[key] } != null`; the same fault as 15 and 19 | 54 | broken | **broken** | **broken** |
+| 54 | A suspend lambda that ends in a generic result `T?`, in a function with another return type: `withContext(io) { map[key] } != null`; the same fault as 15 and 19; 54b: `f<CharSequence> { "abc" }` in a project with its own `CharSequence` class | 54, 54b | broken | **broken** | **broken** |
 | 55 | A reference to an ordinary function as a suspend function: `flow.onEach(meter::update)`; 55b: to a local function, build error | 55, 55b | broken | **broken** | **broken** |
 | 56 | A suspend override, `open` member or interface default with its own type parameter that makes a suspend call and uses `T?`, builds a `List<T>`, or drops a generic result `T`: build error | 56; controls 56b | build error | **broken** | **broken** |
+| 57 | `x ?: return@f "abc"` in a lambda that returns `CharSequence`, in a project with its own `CharSequence` class | 57 | broken | **broken** | **broken** |
+| 58 | Reference to a property of type `T?` for a value type: `list.map(Box<Int>::value)` | 58 | works | **broken, regression** | **broken** |
+| 59 | A property reference as the result of a suspend lambda, used as a function: `val f: (Item) -> Int = start { Item::size }` | 59 | broken | **broken** | **broken** |
+| 60 | A suspend function value with a `CharSequence` parameter: a `StringBuilder` as the argument; 60b: also a `String`, in a project with its own `CharSequence` class | 60, 60b | broken; 60b works | **broken; 60b regression** | **broken** |
+| 61 | A suspend inline function with a `crossinline` suspend lambda, in a generic member of a generic class, when the lambda uses a value of both type parameters | 61; control 61b | broken | **broken** | **broken** |
+| 62 | `arrayOfNulls<Int>(n) as Array<Int>`, so also `combine(listOf(flows)) { array -> … }` with a value type | 62 | broken | **broken** | **broken** |
+| 63 | A string from a .NET member without nullable annotations, passed directly to a stdlib function that takes a `CharSequence`: `server.Text().split(" ")` | 63 | broken | **broken** | **broken** |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** |
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
@@ -115,7 +122,7 @@ Ordered by how likely ordinary Kotlin code is to hit them **without an error**. 
 | 10 | 53 | `when (x) { is IntArray -> …; is Array<*> -> … }` with an `Array<Level>` in `x` | takes the first branch and shows `[0, 1]` instead of `[A, B]` |
 | 11 | 3 | an extension property on `CharSequence` | garbage or a crash |
 
-These stop with an exception at run time: 54, 15 and 19 (value of a suspend lambda; 54 is by far the most common of them), 55 (function reference as a suspend
+These stop with an exception at run time: 57 to 63, 54, 15 and 19 (value of a suspend lambda; 54 is by far the most common of them), 55 (function reference as a suspend
 function), 22 (object read in its own initializer), 16
 (`substring` as `CharSequence`), 17 and 17c (function value, or `@Composable`
 lambda, as `fun interface`), 2 (generic override), 4 (`::f.name`), 29 (`as? SomeEnum`), 30 (serializer of a class with a
@@ -297,6 +304,23 @@ the next builds. The same for 42 with an early exit in a suspend function; the o
     *Workaround:* `within<Any?> { … } as T?`; for a list, an `ArrayList<Any?>` returned `as List<T>`. A generic helper does not
     help. *Code (from reading it):* `B/Lowering/Generics/NullableBodyDispatch.Typed.cs` creates `$nullableBody$N` without
     `Mods.Suspend` and calls it without `SuspendCall`. Unchanged on main at a14aa08d and in build 6.
+
+57. `InvalidCastException: String -> dotkt$CharSequence`. An ordinary `return@f "abc"`, functions and inline lambdas are right.
+    *Workaround:* `if (x == null) return@f "abc"`. *Code:* `B/Lowering/Values/StringCharSequenceBridge.Source.cs:325` converts the value of
+    `BirReturn`, not of `BirReturnExpression`.
+58. `TypeLoadException: Method 'invoke' in type '…PropRef0' … does not have an implementation`, already when the function that contains the
+    reference starts. `Box<String>::value`, a bound reference and `Box<T>::value` are right. *Workaround:* `{ it.value }`. *Code (confirmed
+    in the CIR):* `invoke` returns `Nullable<int>`, the interface wants `object`. 0.9.37 adds a bridge for `get` and one for `invoke`, 0.9.41 only the one for `get`.
+59. `InvalidCastException: Func -> KProperty1$star`; with a suspend call `suspension buried in an unsupported 'newClosure'`. *Workaround:* the
+    type argument, `start<(Item) -> Int> { Item::size }`. *Code:* `B/Binding/Properties/PropertyReferenceFunctionLowering.Source.cs:237` probably takes the call for the reference itself.
+60. `InvalidCastException: StringBuilder -> String`, or `-> dotkt$CharSequence` in 60b. *Workaround:* put the argument in a `val c: CharSequence` first.
+    *Code:* `StringCharSequenceBridge.Source.cs:307` converts the arguments of `BirDelegateInvoke`; a call of a suspend function value is probably another node.
+61. `InvalidCastException` between the two types, for nested lambdas also `TypeLoadException`; with two equal types it is right. The flow operators
+    `map`, `filter` and `transform` are right (61b). *Workaround:* a type parameter less, or no `crossinline`. *Code:* not found.
+62. `InvalidCastException: Object[] -> Int32[]`. `Array<Int>` is an `int[]`, `Array<Int?>` an `object[]`. Perhaps a limit of that design. `combine(a, b) { x, y -> }` up to five flows is right.
+63. `EntryPointNotFoundException`. With `#nullable enable` in the C# code it is right, also `?.` and `?: ""`. *Workaround:* `val s: String = …`; without the type
+    it still fails. *Code:* `SelectCharSequenceConversion` in `StringCharSequenceBridge.cs:95` accepts `String` and `String?`, not the platform type. For a
+    `StringBuilder` it does. Whether 16 has the same cause is open.
 
 **Patched build 6** (0.9.42-bierdav.6) against 0.9.41, Linux x64: nothing is worse. Fixed besides what build 5 fixes: 45, 25, 51
 with every shape (51a–51l) and one check of 50 (a variable assigned in a local function). The regressions of build 5 are gone: 41,
