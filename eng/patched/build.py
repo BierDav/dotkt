@@ -76,8 +76,11 @@ def apply_decisions(notes, ours, base, theirs):
     return HUNK.sub(lambda match: decisions[match.groups()][0], text)
 
 
-def merge(tree, branch):
-    head = f"origin/{branch}"
+def merge(tree, branch, pinned):
+    head = pinned or f"origin/{branch}"
+    newer = git("log", "--format=%h", f"{head}..origin/{branch}").split()
+    if git("merge-base", "--is-ancestor", head, f"origin/{branch}", check=False).returncode:
+        sys.exit(f"{branch} does not contain {head}")
     base = git("merge-base", "HEAD", head, cwd=tree).strip()
     git("merge", "--no-ff", "--no-commit", head, cwd=tree, check=False)
     notes = []
@@ -98,7 +101,8 @@ def merge(tree, branch):
         sys.exit(f"{branch} did not start a merge")
     commit = git("rev-parse", "--short", head).strip()
     git("commit", "-q", "-m", "\n\n".join([f"Merge {branch} at {commit}", *notes]) + TRAILER, cwd=tree)
-    print(f"merged {branch} at {commit}" + (f", resolved {', '.join(sorted(conflicts))}" if conflicts else ""))
+    print(f"merged {branch} at {commit}" + (f", resolved {', '.join(sorted(conflicts))}" if conflicts else "")
+          + (f" -- NOT its head: {len(newer)} newer, up to {newer[0]}" if newer else ""))
 
 
 def next_version(version, number):
@@ -164,6 +168,7 @@ def main():
     listed = [line.split() for line in git("show", f"origin/{PACKAGING}:eng/patched/branches.txt").splitlines()
               if line.strip() and not line.startswith("#")]
     base = options.base or next(words[1] for words in listed if words[0] == "base")
+    pins = {words[0]: words[1] for words in listed if words[0] != "base" and len(words) > 1}
     branches = [words[0] for words in listed if words[0] != "base"]
     if unknown := set(options.without) - set(branches):
         sys.exit(f"not in branches.txt: {', '.join(unknown)}")
@@ -189,7 +194,7 @@ def main():
     tree = HERE.parent / f"build-{sdk}"
     git("worktree", "add", "-q", "--detach", str(tree), base)
     for branch in branches:
-        merge(tree, branch)
+        merge(tree, branch, pins.get(branch))
 
     core, suffix = sdk.split("-")
     old = re.escape(released)
@@ -202,8 +207,8 @@ def main():
     replace(tree, "docs/user/getting-started.md", rf"(DotKt\.(?:Sdk/|Templates@)){old}", rf"\g<1>{sdk}", 2)
 
     versions = {"sdk": (released, sdk)}
-    pins = tree / "eng/patched/libraries.txt"
-    libraries = re.findall(r"(?m)^(\w+) ([0-9a-f]{40}) -$", pins.read_text())
+    sources = tree / "eng/patched/libraries.txt"
+    libraries = re.findall(r"(?m)^(\w+) ([0-9a-f]{40}) -$", sources.read_text())
     with concurrent.futures.ThreadPoolExecutor() as pool:
         clones = dict(zip(dict(libraries), pool.map(clone_library, dict(libraries))))
     for library, upstream in libraries:
