@@ -18,6 +18,16 @@ private class Five : (Name, Int, String?, Long, Boolean) -> Unit {
 }
 private class Variant : (Key) -> String { override fun invoke(p1: Key): String = "key ${(p1 as Name).text}" }
 
+// The largest arity stored as System.Func, and the first one with a delegate type of DotKt's own.
+private typealias Function16 = (Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int) -> Int
+private typealias Function17 = (Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int) -> Int
+private class Sixteen : Function16 {
+    override fun invoke(p1: Int, p2: Int, p3: Int, p4: Int, p5: Int, p6: Int, p7: Int, p8: Int, p9: Int, p10: Int, p11: Int, p12: Int, p13: Int, p14: Int, p15: Int, p16: Int): Int = p1 + p16
+}
+private class Seventeen : Function17 {
+    override fun invoke(p1: Int, p2: Int, p3: Int, p4: Int, p5: Int, p6: Int, p7: Int, p8: Int, p9: Int, p10: Int, p11: Int, p12: Int, p13: Int, p14: Int, p15: Int, p16: Int, p17: Int): Int = p1 + p17
+}
+
 // One object with several function types, all of them erased, like a compiler-generated callback object.
 private class Several : () -> Any?, (Any?) -> Any?, (Any?, Any?) -> Any? {
     var seen = ""
@@ -128,6 +138,39 @@ class FunctionObjectSlotTests {
         check(map.containsValue(one) && map == mapOf("a" to one) && mapOf("a" to one) == map)
         val array: Array<*> = arrayOf(function)
         check(array[0] === one && array.contains(one))
+    }
+
+    @TestAttribute
+    fun indexedReadsThroughAStarProjectedClassReturnTheFunctionObject() {
+        val one = One()
+        val function: (Name) -> Any? = one
+        val list = arrayListOf(function, function)
+        val star: ArrayList<*> = list
+        check(star[0] === one && star.get(1) === one && star.first() === one)
+        check((star[0] as (Name) -> Any?)(name) == "one abc")
+        val bounded: ArrayList<out (Name) -> Any?> = list
+        check(bounded[0](name) == "one abc" && (bounded[0] as Any) === one)
+        val any: MutableList<out Any> = list
+        check(any[0] === one)
+        check(star.removeAt(0) === one && list.size == 1)
+        val lambda: (Name) -> Any? = { it.text }
+        val lambdas: ArrayList<*> = arrayListOf(lambda)
+        check(lambdas[0] === lambda)
+    }
+
+    @TestAttribute
+    fun functionObjectsOfLargeAritiesKeepTheirIdentity() {
+        val sixteen = Sixteen()
+        val list16 = arrayListOf<Function16>({ _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, p16 -> p16 })
+        appendAndReplace(list16, sixteen)
+        val star16: ArrayList<*> = list16
+        check(star16[0] === sixteen && ArrayList<Function16>(list16)[1](1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16) == 17)
+        val seventeen = Seventeen()
+        val list17 = arrayListOf<Function17>({ _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, p17 -> p17 })
+        appendAndReplace(list17, seventeen)
+        val star17: ArrayList<*> = list17
+        check(star17[0] === seventeen && ArrayList<Function17>(list17)[1](1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17) == 18)
+        check(list17.size == 3 && star17.contains(seventeen))
     }
 
     @TestAttribute
