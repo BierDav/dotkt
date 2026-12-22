@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlin.clr.stackBuffer
 import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -32,7 +33,21 @@ val lock = Mutex()
 val sizes = mutableMapOf("v" to mutableMapOf("a" to 5L))
 suspend fun size(volume: String, name: String): Long? = lock.withLock { sizes[volume]?.get(name) }
 
+suspend fun lastOpened(own: List<Int>, opened: List<Int>, value: Int): Int { yield(); return own[opened.count { it == value } - 1] }
+fun sum(first: Int, second: Int): Int = first + second
+suspend fun stackOperands(value: Int): Int {
+    yield()
+    return sum(value, stackBuffer<Int, Int>(1) { it[0] = value; it[0] }) +
+        sum(value, stackBuffer<Int, Int>(1) { it[0] = if (value < 0) throw IllegalArgumentException() else value; it[0] })
+}
+
 fun libraries() {
+    // Shapes that a build refused or miscompiled before: an operand with a condition or an early exit in it.
+    val own = listOf(1, 2)
+    check(own[own.count { it == 1 }] == 2)
+    check(runBlocking { lastOpened(own, listOf(5, 5, 6), 5) } == 2)
+    check(runBlocking { stackOperands(3) } == 12)
+
     val item = Item("a", 5L)
     check(Json.decodeFromString<Item>(Json.encodeToString(item)) == item)
     check(mutableIntListOf(1, 2, 3).sumOf { it } == 6)
