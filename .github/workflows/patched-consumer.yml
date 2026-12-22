@@ -1,0 +1,27 @@
+# Builds and runs an application against the packed patched packages. See eng/patched/README.md.
+name: patched-consumer
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run: { working-directory: eng/patched/consumer }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/download-artifact@v4
+        with: { name: ci-nuget-feed, path: eng/patched/consumer/patched-feed }
+      - uses: actions/download-artifact@v4
+        with: { pattern: patched-library-*, path: eng/patched/consumer/patched-feed, merge-multiple: true }
+      - run: dotnet build -c Release
+      - run: dotnet run -c Release --no-build -- 40
