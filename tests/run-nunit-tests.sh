@@ -83,7 +83,7 @@ declare -A EXPECTED_DISCOVERED=(
 	["tests/roundtrip/consumer"]=867
 	["tests/roundtrip/charsequence-polymorphic-consumer"]=4
 	["tests/roundtrip/bidirectional/consumer"]=70
-	["tests/interop/consumer"]=584
+	["tests/interop/consumer"]=594
 )
 
 # Validate the baseline map before doing any expensive work. A new/renamed suite without a reviewed count is a
