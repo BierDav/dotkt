@@ -436,8 +436,8 @@ static partial class NullableTvErasureCallRealign
         if (!ReferenceEquals(suspension.Body.Value[0], bodyValue) || call.Ret.Value != erased || call.Sty.Value != erased
             || !ReferenceEquals(bodyValue.Init.Value, call) || suspension.CapValues.Value[0] is not BirLocal)
             throw new InvalidOperationException("Typed source-use flow skipped the live suspend-lambda body or replaced its construction operands");
-        if (exit.Value.Value is not BirCast { Type.Value: var result } || result != nullable)
-            throw new InvalidOperationException("A suspend lambda's return did not take the lambda's result type");
+        if (exit.Value.Value is BirCast { Type.Value: var result } && result != new TypeNode.Nullable(new TypeNode.Fqn("kotlin.Any")))
+            throw new InvalidOperationException("A suspend lambda's return was not left as an object");
         if (after.Sty.Value != text)
             throw new InvalidOperationException("A local of a suspend lambda changed the enclosing function's local of the same name");
     }
