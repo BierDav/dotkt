@@ -23,6 +23,8 @@ class Fields(var hour: Int? = null, var hourOfAmPm: Int? = null, var pm: Boolean
     fun templateLet(): String = "${hour?.let { it + 1 } ?: "??"}"
 }
 
+fun pick(a: Int?, b: Long): Any = a ?: b
+
 fun main() {
     val a = Fields(hour = 14, hourOfAmPm = 2, pm = true)
     val b = Fields(hourOfAmPm = 2, pm = true)
@@ -38,5 +40,6 @@ fun main() {
     check("Int? ?: String as Any", 14) { a.mixed() }
     check("template if/else", "14") { a.templateIf() }
     check("template let ?: String", "15") { a.templateLet() }
+    check("Int? ?: Long as Any", 4294967296L) { pick(null, 4294967296L) }
     finish()
 }
