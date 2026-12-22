@@ -50,11 +50,15 @@ not be mixed in. A leftover shows up as NU1107, NU1605 or NU1608 on restore.
 
 ## Known problems
 
-- Builds 1 to 5: `stackBuffer { … }` with an early exit inside, as a later operand of an expression in a suspend function,
-  throws InvalidProgramException. `suspend-statement-order` causes it; upstream 0.9.41 is not affected.
-- Builds 1 to 5: a read of a collection through a widened type keeps collectible assemblies loaded, and calls back more
-  often into objects that implement `IDynamicInterfaceCastable`. `projected-view-cache` causes both; upstream 0.9.41 is
-  not affected.
+Builds 1 to 5, corrected in build 6:
+
+- An index or argument of a read-only `List` call with a condition, loop or early exit in it, such as
+  `own[opened.count { it == v } - 1]`, does not compile in a suspend function: `unscoped CIR type 'System.Type'`.
+  Upstream 0.9.41 compiles that, but refuses the same expression in an ordinary function.
+- `stackBuffer { … }` as a later operand in a suspend function throws InvalidProgramException. Upstream 0.9.41 has this
+  too, except when the block contains an early exit; that case is new.
+- A `List<*>` variable that is assigned again can be read through the view of its first value.
+- A read of a collection through a widened type keeps collectible assemblies loaded.
 
 ## Go back
 
