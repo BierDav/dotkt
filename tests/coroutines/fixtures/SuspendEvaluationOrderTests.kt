@@ -62,9 +62,9 @@ suspend fun suspendEvaluationCopyReceiverSuspendingArg(): String = suspendEvalua
 // is impure, so it spills into an SM field ahead of the suspending argument, and a spill field must be TYPED.
 // Until the shared node-local deriver read a cond through its LIVE branch (a `throw` arm says nothing about the
 // value's type) and a `local` through the block's own `var`, nothing could type these and the whole function was
-// REJECTED at compile time — an abort on frontend-accepted source. Four desugars reach the same stamp-less shape
-// and each answers through a different slot: the reference `!!` (the block's `var`), the value-type `!!` and the
-// elvis (`nullableValue.elem`), and a bare-receiver safe call (a raw `cond` whose live arm is a `nullableWrap`).
+// REJECTED at compile time — an abort on frontend-accepted source. The reference `!!` answers through the block's
+// `var` and the value-type `!!` through `nullableValue.elem`. An elvis and a safe call have two live arms that can
+// differ in type, so kotc states the type of their `cond`; the spill field holds that type.
 val suspendEvaluationUntypedOperandLog = mutableListOf<String>()
 suspend fun suspendEvaluationUntypedOperandSusp(): Int { suspendEvaluationUntypedOperandLog.add("S"); return 2 }
 fun suspendEvaluationUntypedOperandHs(a: String, b: Int): String = "$a/$b"
@@ -82,6 +82,14 @@ suspend fun suspendEvaluationUntypedOperandValueBang(): String = suspendEvaluati
 suspend fun suspendEvaluationUntypedOperandFieldBang(): String = suspendEvaluationUntypedOperandHs(suspendEvaluationUntypedOperandSideBox().name!!, suspendEvaluationUntypedOperandSusp())
 suspend fun suspendEvaluationUntypedOperandElvis(): String = suspendEvaluationUntypedOperandHi(suspendEvaluationUntypedOperandSideVal() ?: 0, suspendEvaluationUntypedOperandSusp())
 suspend fun suspendEvaluationUntypedOperandSafeCall(b: SuspendEvaluationUntypedOperandBox?): String = suspendEvaluationUntypedOperandHq(b?.size(), suspendEvaluationUntypedOperandSusp())
+fun suspendEvaluationUntypedOperandHa(a: Any?, b: Int): String = "$a/$b"
+suspend fun suspendEvaluationJoinedOperandElvis(a: Int?, b: Long): String = suspendEvaluationUntypedOperandHa(a ?: b, suspendEvaluationUntypedOperandSusp())
+suspend fun suspendEvaluationJoinedOperandElvisText(a: Int?): String = suspendEvaluationUntypedOperandHa(a ?: "none", suspendEvaluationUntypedOperandSusp())
+suspend fun suspendEvaluationJoinedOperandSafeCall(m: Map<String, Long>?): String = suspendEvaluationUntypedOperandHa(m?.get("a"), suspendEvaluationUntypedOperandSusp())
+suspend fun suspendEvaluationJoinedOperandInlined(m: Map<String, Long>?): Long? = run {
+    suspendEvaluationUntypedOperandSusp()
+    m?.get("a")
+}
 
 // ---- a companion/object singleton receiver evaluated before a suspending argument ------------------------
 // External companion values have already been replaced with their physical `$INSTANCE` field read when the
@@ -208,9 +216,21 @@ class SuspendEvaluationOrderTests {
 
     @TestAttribute
     fun safeCallOperandBeforeSuspension() {
-        // A bare-local receiver, so the safe call is a RAW `cond` with no `type` stamp at all.
+        // A bare-local receiver, so the safe call is a `cond` with no value block around it.
         assertEquals("7/2", blockOn { suspendEvaluationUntypedOperandSafeCall(SuspendEvaluationUntypedOperandBox("q")) })
         assertEquals("null/2", blockOn { suspendEvaluationUntypedOperandSafeCall(null) })
+    }
+
+    @TestAttribute
+    fun joinOfDifferentTypesBeforeSuspension() {
+        assertEquals("1/2", blockOn { suspendEvaluationJoinedOperandElvis(1, 4294967296L) })
+        assertEquals("4294967296/2", blockOn { suspendEvaluationJoinedOperandElvis(null, 4294967296L) })
+        assertEquals("1/2", blockOn { suspendEvaluationJoinedOperandElvisText(1) })
+        assertEquals("none/2", blockOn { suspendEvaluationJoinedOperandElvisText(null) })
+        assertEquals("4294967301/2", blockOn { suspendEvaluationJoinedOperandSafeCall(mapOf("a" to 4294967301L)) })
+        assertEquals("null/2", blockOn { suspendEvaluationJoinedOperandSafeCall(null) })
+        assertEquals(4294967301L, blockOn { suspendEvaluationJoinedOperandInlined(mapOf("a" to 4294967301L)) })
+        assertEquals(null, blockOn { suspendEvaluationJoinedOperandInlined(null) })
     }
 
     @TestAttribute
