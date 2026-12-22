@@ -31,6 +31,8 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 19 | `try { return block() } finally {}` in an inline function, inlined into a suspend lambda | 19 | broken | **broken** | **broken** |
 | 20 | Suspend lambda in the arguments of `this(...)` or `super(...)` | 20 | broken | **broken** | **broken** |
 | 21 | `for` over a .NET type that is `IEnumerable<KeyValuePair<K, V>>` | 21 | works | **broken, regression** | **broken** |
+| 22 | Initializer of an `object` or companion calls a function that reads the same object | 22 | broken | **broken** | **broken** |
+| 23 | Class implementing `MutableMap.MutableEntry<String, V>`, one argument fixed and one generic | 23 | broken | **broken** | **broken** |
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
 [KotlinClrBindingAttribute] must annotate ...`), so 08c, 08d and 09a are `BLOCKED` there. 08e and 09f are the same bugs with the
@@ -108,6 +110,17 @@ sources and the dumped IR; no fix was tried. "Confirmed" means that the code or 
     `val e = x.GetEnumerator(); while ((e as System.Collections.IEnumerator).MoveNext()) { … e.Current … }`. *Code:* the lookup
     compares with the simple assembly name but receives the full display name (confirmed by the message). The full name
     probably comes from `B/Lowering/Collections/ProjectedNativeIterator.cs`, which is new since 0.9.37.
+22. `TypeInitializationException` with a `NullReferenceException` inside, on first use. Kotlin/JVM 2.5.0 runs the same program
+    correctly. *Workaround:* pass the object as an argument or receiver. *Code (confirmed in the CIR):* the static `INSTANCE`
+    field is set to `new X()`, and that constructor runs the initializers (`K/BirEmitterDeclarations.kt:2341`).
+23. `TypeLoadException: Method 'get_key' in type 'Entry`2' ... does not have an implementation`. *Workaround:* make both type
+    arguments generic. *Code:* the class has a bridge for `Map.Entry.get_key` but none for `MutableEntry` (seen in the CIR). In
+    bug 2 no bridge is generated at all, so this is probably a separate fault in the same area.
+
+Not a compiler bug, not checked here: `Any::class.serializer()` in DotKtX.Serialization 0.1.0 is reported to return the
+serializer of `Nothing` instead of failing.
+
+`issues/` has one minimal program per bug for bug reports. `issues.sh <sdk>` runs them exactly as they are.
 
 ## Real code
 
