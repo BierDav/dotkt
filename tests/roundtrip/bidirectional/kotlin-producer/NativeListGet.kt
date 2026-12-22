@@ -28,6 +28,8 @@ fun listGetString(value: Any): String = (value as List<String>)[0]
 @Suppress("UNCHECKED_CAST")
 fun listGetObject(value: Any): Any? = (value as List<Any?>)[0]
 fun listGetSize(value: Any): Int = (value as List<*>).size
+fun mutableListSetStar(value: Any, index: Int): Any? = (value as MutableList<Any?>).set(index, null)
+fun mutableListRemoveStar(value: Any, index: Int): Any? = (value as MutableList<*>).removeAt(index)
 
 @Suppress("UNCHECKED_CAST")
 fun checkListReads(value: Any, expected: Array<Any?>) {
