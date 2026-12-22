@@ -64,15 +64,18 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 40 | `CharSequence` as a type argument: `1 to text`, `map.getValue(k)`, `list.filter { }`, member `tool.id(text)`; `list.contains(text)` is false | 40 | broken | **broken** | **broken** |
 | 41 | A local `List<*>` `var` that is assigned again is read as its first value's type | 41 | not run | works | not run |
 | 42 | `stackBuffer { }` as a later operand of an expression | 42 | not run | **broken** | not run |
-| 43 | A nullable Kotlin function passed to a .NET delegate parameter: build error | 43a, 43b | not run | **broken** | MAIN |
-| 44 | Any function value passed to a parameter `Function<*>` or `Function<*>?` | 44 | not run | **broken** | MAIN |
-| 45 | An object of a class that implements a function type, in star-projected members and generic slots | 45 | not run | **broken** | MAIN |
-| 46 | A function value that a generic call returns as `T?`, passed on directly: `call(f.takeIf { on })` | 46 | not run | **broken** | MAIN |
-| 47 | A local is taken for another one with the same generated name: build error | 47 | not run | **broken** | MAIN |
-| 48 | `size`, `isEmpty()` and `[i]` through `List<T>` use reflection on every call: about 900 bytes | 48 | not run | **broken** | MAIN |
-| 49 | Default argument of a generic function that reads a star-projected list by index: kotc stops | 49 | not run | **broken** | MAIN |
-| 50 | A star-projected local of a .NET list with two list types or none, initialized by a cast, captured, or assigned in a local function | 50 | not run | **broken** | MAIN |
-| 51 | An index or `contains` argument on a `List` with an early return, a condition or `try`: `list[i ?: return null]`; build error | 51a–51d, 51f; controls 51e, 51g, 51h | not run | **broken** | MAIN |
+| 43 | A nullable Kotlin function passed to a .NET delegate parameter: build error | 43a, 43b | build error | **broken** | **broken** |
+| 44 | Any function value passed to a parameter `Function<*>` or `Function<*>?` | 44 | broken | **broken** | **broken** |
+| 45 | An object of a class that implements a function type: passed to star-projected members, erased writes, `remove` | 45 | partly: star-projected members work | **broken, regression** | **broken** |
+| 45b | The same object read from a collection (`list[0] === f`, `contains`, equal maps) or passed to `List<F>.Add` of .NET; a known limit | 45b | broken | **broken** | **broken** |
+| 46 | A function value that a generic call returns as `T?`, passed on directly: `call(f.takeIf { on })` | 46 | broken, but a setter works | **broken** | **broken** |
+| 47 | A local is taken for another one with the same generated name: build error | 47 | build error | **broken** | **broken** |
+| 48 | `size`, `isEmpty()` and `[i]` through `List<T>` use reflection on every call: about 900 bytes | 48 | broken | **broken** | **broken** |
+| 49 | Default argument of a generic function that reads a star-projected list by index: kotc stops | 49 | works | **broken, regression** | **broken** |
+| 50 | A star-projected local of a .NET list with two list types or none, initialized by a cast, captured, or assigned in a local function | 50 | broken | **broken** | **broken** |
+| 51 | An index or `contains` argument on a `List` with an early return, a condition or `try`: `list[i ?: return null]`; build error | 51a–51d, 51f; controls 51e, 51g, 51h | works | **broken, regression** | **broken** |
+| 52 | `buffer[i] += x` and `buffer[i]++` on a `stackBuffer`: kotc stops | 52 | build error | **broken** | **broken** |
+| 53 | `is IntArray` and `as? IntArray` accept an array of enums; an array of unsigned numbers counts as the signed one | 53 | broken | **broken** | **broken** |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** |
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
@@ -106,7 +109,8 @@ Ordered by how likely ordinary Kotlin code is to hit them **without an error**. 
 | 7 | 1 | `x >= 4 * y` with an `Int` on the left of a wider number | comparisons throw; before a suspend call in an argument list the value is cut silently |
 | 8 | 34, 34b | `if (state === State.Loading)` with `state: State?`, `map[key] === State.Loading`; `AtomicReference(State.Loading).update { … }` | always false; between two nullable enums always true; `update` never returns |
 | 9 | 37 | a local `fun add(x: T) { count++ }` in a suspend function, called as `add(fetch())` | the write is lost |
-| 10 | 3 | an extension property on `CharSequence` | garbage or a crash |
+| 10 | 53 | `when (x) { is IntArray -> …; is Array<*> -> … }` with an `Array<Level>` in `x` | takes the first branch and shows `[0, 1]` instead of `[A, B]` |
+| 11 | 3 | an extension property on `CharSequence` | garbage or a crash |
 
 These stop with an exception at run time: 15 and 19 (value of a suspend lambda), 22 (object read in its own initializer), 16
 (`substring` as `CharSequence`), 17 and 17c (function value, or `@Composable`
@@ -195,8 +199,8 @@ sources and the dumped IR; the compiler was not changed. "Confirmed" means that 
     build the conditional without a result type, like the elvis in 7. `bindOnce` makes no temporary for a parameter or a
     `val`, so nothing with a type surrounds that conditional.
 25. `unscoped CIR type 'System.Type' names no TypeDef of 'app'`. *Workaround:* put the argument in a `val`. *Code:*
-    `TypedPhysicalOperandNormalization.Spill` moves a class reference into a temporary; its type probably comes from the
-    fallback in `B/IR/BirNodeType.cs:60`.
+    `TypedPhysicalOperandNormalization.Spill` moves a class reference into a temporary; *confirmed:* with the assembly
+    `System.Runtime` added to that type in the CIR by hand, 51c is right. The type probably comes from `B/IR/BirNodeType.cs:60`.
 26. `conv.i4` is applied to the whole `Nullable<Level>`, which reads `hasValue`. *Workaround:* `val l = level!!;
     l.ordinal`. None for 26b in the composable. *Code:* `K/BirEmitterCalls.kt:1327` and `:1446` emit the receiver without
     reading its value first, as `recvExpr` does for primitives. *Confirmed:* with a `nullableValue` node put around the
@@ -265,14 +269,21 @@ sources and the dumped IR; the compiler was not changed. "Confirmed" means that 
 the next builds. The same for 42 with an early exit in a suspend function; the other cases of 42 fail on 0.9.41 too.
 
 43. `bir2cir: SAM conversion has no projected CLR delegate target or operand`. A function that is not nullable works.
+    *Workaround:* `{ after?.invoke(it) }`, or an `if` with one call per branch. *Code (from reading it):* `ClosureSynthesis.TypedMaterialized.cs:85`
+    accepts only a `TypeNode.Fqn` as target, which a nullable type probably is not.
 44. `InvalidCastException: Func -> kotlin.Function$star`, also for a lambda and a value that is not nullable. *Workaround:* `Any`.
 49. `IllegalStateException: Captured Type does not have a classifier` in kotc. *Code (from the trace, by the reviewer of BierDav/dotkt#13):* `BirEmitterCallPlan.kt:176`.
 50. `Ambiguous projected view System.Collections.Generic.IList`1`, or an `InvalidCastException` when a local function assigns the
     variable. Ordinary Kotlin lists are right in every shape.
-51. The error and probably the cause of 25: `unscoped CIR type 'System.Type'`. A `MutableList`, a map key and an ordinary call work.
+51. The error and the cause of 25: `unscoped CIR type 'System.Type'`. A `MutableList`, a map key and an ordinary call work.
     *Workaround:* put the index in a `val` first.
+52. `IllegalArgumentException: Instance call on … kotlin.clr.StackBuffer … has no selection`. *Workaround:* `b[0] = b[0] + 2`.
+53. **Silently wrong.** .NET allows the cast from an enum array to `int[]` and from `uint[]` to `int[]`. *Workaround:* test
+    `is Array<*>` before `is IntArray`; `contentDeepToString` does and is right. That a `BooleanArray` or `IntArray` is an
+    `Array<*>`, and that an `Array<Int>` is an `IntArray`, follows from the storage rule in `docs/dotkt-semantics.md`.
 
-**Patched build 5** (0.9.42-bierdav.5) against 0.9.41, Linux x64 and macOS arm64, measured with the packages of each fix alone:
+**Patched build 5** (0.9.42-bierdav.5) against 0.9.41, measured with the packages of each fix alone. Linux x64;
+macOS arm64 gives the same for 10–42 except 18 and one check of 24, which fail on x64 only, and was not run for 1–9:
 
 | Fixed | By |
 |---|---|
@@ -282,13 +293,16 @@ the next builds. The same for 42 with an early exit in a suspend function; the o
 | 26, 26b, `.ordinal` in 36 | #11 |
 | 27 | #9 |
 | 28, 28b | #8 |
-| 45 without `remove`, which needs a newer commit of the PR (cf833df6c) | #12 |
+| 45b, and 45 without `remove`, which needs a newer commit of the PR (cf833df6c) | #12 |
 | 46 | #14 |
 | 47 | #13 |
 | 48 | #10 |
 
-Worse: 41 (#13, fixed in 57a4fadee) and 42 with an early exit (#8). All other entries are unchanged, also 43, 44, 49, 50 and 51. NativeAOT collections: exactly the
-same cases fail as with 0.9.41.
+Worse: 41 (#13, fixed in 57a4fadee), 42 with an early exit (#8), and in 45 the copy of a `Queue` (#12, fixed in 04f5bd787 according
+to the PR, not run here). All other entries are unchanged, also 43, 44 and 49 to 53. NativeAOT collections: exactly the same cases
+fail as with 0.9.41.
+
+45b passes on build 5. PR #12 is being made smaller and gives up those reads, so from build 6 on 45b is expected to fail as on main.
 
 By design: `r is String` is true for a `StringBuilder` that went through a `CharSequence`, because that takes a snapshot as a
 string (`docs/dotkt-semantics.md`, 5b). A .NET struct receiver that its own argument changes, `s.AddDays(run { s = …; 1.0 })`,
