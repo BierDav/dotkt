@@ -207,6 +207,7 @@ c|binarySearch|v.binarySearch(B)
 |hashCode list|v.hashCode() == listOf<Any?>(A, B, C).hashCode()
 '''
 SET = r'''
+|in Set<*>|"${(A as Any?) in (v as Set<*>)} ${(D as Any?) in (v as Set<*>)}"
 |equals set|"${v == setOf<Any?>(A, B, C)} ${v == setOf<Any?>(A)}"
 |hashCode set|v.hashCode() == setOf<Any?>(A, B, C).hashCode()
 s|set plus|(v + D).size
@@ -377,6 +378,7 @@ MUTABLE_SETS = {
     'hashSetOf': 'hashSetOf(A, B, C)',
     'mutableSetOf': 'mutableSetOf(A, B, C)',
     '.NET HashSet': NET + 'HashSet<E>().also { it.Add(A); it.Add(B); it.Add(C) } as MutableSet<E>',
+    'HashSet subclass in C#': 'Sets.CsSet<E>().also { it.Add(A); it.Add(B); it.Add(C) } as MutableSet<E>',
     'HashSet subclass': 'NetSet<E>().also { it.Add(A); it.Add(B); it.Add(C) } as MutableSet<E>',
     '.NET SortedSet': NET + 'SortedSet<E>().also { it.Add(A); it.Add(B); it.Add(C) } as MutableSet<E>',
 }
@@ -527,7 +529,7 @@ BASIC = {
         'member lastIndexOf', 'listIterator', 'listIterator(1).previous', 'subList', 'subList for', 'subList listIterator', 'asReversed', 'foldRight', 'lastOrNull {}',
         'dropLastWhile', 'takeLastWhile', 'indexOfLast', 'reduceRight', 'equals list', 'hashCode list', 'toList', 'map', 'sortedBy', 'plus element', 'toSet', 'joinToString',
         'filter', 'distinct', 'reversed', 'takeLast', 'zip', 'withIndex', 'chunked', 'windowed', 'ArrayList(v)', 'toTypedArray'],
-    ('Set', 'hashSetOf(A, B, C)'): ['for', 'size', 'isEmpty', 'toString', 'contains', 'in', 'containsAll', 'equals set', 'hashCode set', 'first', 'set plus', 'set minus',
+    ('Set', 'hashSetOf(A, B, C)'): ['for', 'size', 'isEmpty', 'toString', 'contains', 'in', 'containsAll', 'in Set<*>', 'equals set', 'hashCode set', 'first', 'set plus', 'set minus',
         'intersect', 'union', 'map', 'toList', 'toSet'],
     ('MutableList', 'arrayListOf(A, B, C)'): ['add', 'addAll', '+=', '-=', 'remove', 'removeAll', 'retainAll', 'clear', 'iterator remove', 'set', 'add at', 'addAll at', 'removeAt',
         'removeLast', 'removeAll {}', 'reverse', 'sortBy', 'mutable listIterator', 'listIterator set', 'listIterator add', 'listIterator remove', 'mutable subList',
