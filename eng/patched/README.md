@@ -48,6 +48,11 @@ not be mixed in. A leftover shows up as NU1107, NU1605 or NU1608 on restore.
 4. Set the versions of the `DotKtX.*` references, and rebuild every Kotlin library with a new version of its own.
    NuGet caches by version, so the same version must never have different content.
 
+## Known problems
+
+- Builds 1 to 3: `stackBuffer { … }` with an early exit inside, as a later operand of an expression in a suspend function,
+  throws InvalidProgramException. `suspend-statement-order` causes it; upstream 0.9.41 is not affected.
+
 ## Go back
 
 When upstream has released the fixes: set the versions in steps 3 and 4 to the upstream ones, remove the `patched`
