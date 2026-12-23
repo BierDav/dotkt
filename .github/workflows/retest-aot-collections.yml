@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       run:
-        description: build:<n> or run:<verify run id>, see tests/retest/all.sh (empty = released 0.9.41)
+        description: build:<n>, run:<verify run id> or a released version, see tests/retest/all.sh (empty = released 0.9.41)
         default: ''
 
 concurrency:
@@ -33,7 +33,7 @@ jobs:
         with: { distribution: temurin, java-version: '21' }
       - run: |
           sdk=0.9.41
-          if [[ -n "$RUN" ]]; then sdk="$(tests/retest/all.sh --feed "$RUN")"; fi
+          if [[ -n "$RUN" ]]; then sdk="$(tests/retest/all.sh --feed "$RUN")"; sdk="${sdk:-$RUN}"; fi
           tests/retest/aot-collections/run.sh build "$sdk" work
         env:
           GH_TOKEN: ${{ github.token }}

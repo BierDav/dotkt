@@ -34,7 +34,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ ubuntu-latest, macos-15 ]
-        part: [ 0, 1, 2, 3, 4, 5 ]
+        part: [ 0, 1, 2, 3, 4, 5, 6 ]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -48,7 +48,7 @@ jobs:
           PART: ${{ matrix.part }}
         run: |
           # The parts must cover every entry.
-          if ls tests/retest | grep -E '^[0-9]' | grep -qv '^[0-5]'; then echo 'add a part for the new entries' >&2; exit 2; fi
+          if ls tests/retest | grep -E '^[0-9]' | grep -qv '^[0-6]'; then echo 'add a part for the new entries' >&2; exit 2; fi
           export ONLY="$(ls tests/retest | grep "^$PART" | grep -E "${FILTER:-.}" | sed 's/.*/^&$/' | paste -sd'|' -)"
           [[ -n "$ONLY" ]] || { echo 'no entries' > table.md; exit 0; }
           tests/retest/all.sh 0.9.41 $PACKAGES | tee -a table.md "$GITHUB_STEP_SUMMARY"
@@ -79,8 +79,36 @@ jobs:
       - name: The programs from the issue drafts, exactly as they are
         shell: bash
         run: |
-          feed="$(tests/retest/all.sh --feed "${PACKAGES##* }")"
-          tests/retest/issues.sh main "$feed" | tee issues.txt
+          last="${PACKAGES##* }"; feed="$(tests/retest/all.sh --feed "$last")"
+          if [[ -n "$feed" ]]; then last=main; fi   # otherwise it is a released version
+          tests/retest/issues.sh "$last" "$feed" | tee issues.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'issues-${{ matrix.os }}', path: issues.txt }
+
+  real:
+    name: real / ${{ matrix.code }}
+    # Only for a released version: the scripts take the packages from the published feed.
+    if: ${{ !inputs.only && startsWith(inputs.packages, '0.') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [ compose-animation, datetime ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - run: |
+          dotnet tool install dotnet-ilverify --tool-path /tmp/ilverify --version 10.0.15
+          ILVERIFY=/tmp/ilverify/ilverify tests/retest/real/${{ matrix.code }}.sh "${PACKAGES##* }" "$RUNNER_TEMP/real"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-${{ matrix.code }}
+          path: |
+            ${{ runner.temp }}/real/*.log
+            ${{ runner.temp }}/real/clr/*.log

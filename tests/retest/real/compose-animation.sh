@@ -5,7 +5,7 @@ set -euo pipefail
 # The port branches move; the check needs the state that still contains the unmodified upstream code.
 pin() { mkdir -p "$2" && git -C "$2" init -q && git -C "$2" fetch -q --depth 1 "https://github.com/BierDav/$1" "$3" && git -C "$2" checkout -q FETCH_HEAD; }
 sdk="$1"; work="$2"
-case "$sdk" in 0.9.37) co=0.9.16; af=0.9.17 ;; *) co=0.9.19; af=0.9.21 ;; esac
+case "$sdk" in 0.9.37) co=0.9.16; af=0.9.17 ;; 0.9.42-beta1) co=0.9.20-beta1; af=0.9.22-beta1 ;; *) co=0.9.19; af=0.9.21 ;; esac
 [[ -d "$work/.git" ]] || pin dotktx.compose "$work" 5dc98b9b79a8044f192ee2684e14eb2489ed2965
 cd "$work"
 sed -i.bak -E "s/(\"DotKt\.Sdk(\.Mpp)?\": )\"[^\"]*\"/\1\"$sdk\"/" global.json

@@ -16,7 +16,7 @@ if [[ -n "${DOTKT_LOCAL_FEED:-}" ]]; then
 	label="$sdk-local-$hash"
 fi
 [[ "$repro" != --label ]] || { echo "$label"; exit 0; }
-case "$sdk" in 0.9.37) coroutines_default=0.9.16 ;; *) coroutines_default=0.9.19 ;; esac
+case "$sdk" in 0.9.37) coroutines_default=0.9.16 ;; 0.9.42-beta*) coroutines_default=0.9.20-beta1 ;; *) coroutines_default=0.9.19 ;; esac
 coroutines="${DOTKTX_COROUTINES_VERSION:-$coroutines_default}"
 out="${RETEST_OUT:-$here/../../build/retest}/$label/$repro"
 rm -rf "$out"; mkdir -p "$out/src"; out="$(cd "$out" && pwd)"
@@ -64,7 +64,7 @@ if ! dotnet build -c Release -v m -o "$out/bin" "-p:DotKtXCoroutinesVersion=$cor
 	[[ -n "$detail" ]] || detail="$(tail -5 "$out/build.log")"
 	status=BROKEN
 	# A published DotKtX package this SDK cannot read says nothing about the bug.
-	if grep -q 'dll2klib: trusted' "$out/build.log"; then status=BLOCKED; detail="$(grep -h 'dll2klib: trusted' "$out/build.log" | sort -u | head -1)"; fi
+	if grep -qE 'dll2klib: (trusted|unexpected carrier)' "$out/build.log"; then status=BLOCKED; detail="$(grep -hE 'dll2klib: (trusted|unexpected carrier)' "$out/build.log" | sort -u | head -1)"; fi
 else
 	phase=run
 	perl -e 'alarm shift; exec @ARGV' 60 dotnet "$out/bin/app.dll" > "$out/run.log" 2>&1; code=$?
