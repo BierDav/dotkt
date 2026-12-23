@@ -86,6 +86,8 @@ The `retest` workflow runs every repro as its own job on released 0.9.41 (red = 
 | 61 | A suspend inline function with a `crossinline` suspend lambda, in a generic member of a generic class, when the lambda uses a value of both type parameters | 61; control 61b | broken | **broken** | **broken** |
 | 62 | `arrayOfNulls<Int>(n) as Array<Int>`, so also `combine(listOf(flows)) { array -> … }` with a value type | 62; 62b without coroutines | broken | **broken** | **broken** |
 | 63 | A string from a .NET member without nullable annotations, passed directly to a stdlib function that takes a `CharSequence`: `server.Text().split(" ")` | 63 | broken | **broken** | **broken** |
+| 64 | A lambda in a `catch` block of a suspend function reads the exception, and the block makes a suspend call: `catch (e: Exception) { withContext(main) { show(e.message) } }`: build error | 64 | build error | **broken** | **broken** |
+| 65 | A `crossinline` suspend lambda inside another one, in a function with two type parameters, when the inner one uses only one of them: build error | 65 | build error | **broken** | **broken** |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** |
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
@@ -322,8 +324,15 @@ the next builds. The same for 42 with an early exit in a suspend function; the o
 63. `EntryPointNotFoundException`. With `#nullable enable` in the C# code it is right, also `?.` and `?: ""`. *Workaround:* `val s: String = …`; without the type
     it still fails. *Code:* `SelectCharSequenceConversion` in `StringCharSequenceBridge.cs:95` accepts `String` and `String?`, not the platform type. For a
     `StringBuilder` it does. Whether 16 has the same cause is open.
+64. `sanity: 'local' references undeclared local`. Also with an ordinary lambda. A `try` inside a suspend lambda is right. *Workaround:* `val c = e` first.
+    *Code (from reading it):* `EmitHoistedTry` in `B/Lowering/Coroutines/SuspendColdLowering/SuspendColdLowering.Source.Normalize.cs:140` moves the
+    block behind the `try` and renames the exception; the lambda's capture probably keeps the old name.
+65. `inline splice: cannot splice … [reason=MSC:nested-capture-type-conflict]`. Not 61: it needs no class, and stops the build. In a member of a generic
+    class the same code builds and throws like 61. *Workaround:* a suspend function that is not inline for the outer lambda. *Code (from reading
+    it):* `B/Lowering/Closures/InlineExpansion/InlineExpansion.Suspend.cs:111` compares the capture types of the two lambdas; the inner one
+    probably numbers its type parameters on its own.
 
-57 to 61 and 63 are the same on main at a14aa08d and in build 6; so is 62b on main and 62 in build 6. In 60b, 0.9.37 is right.
+57 to 61 and 63 to 65 are the same on main at a14aa08d and in build 6; so is 62b on main and 62 in build 6. In 60b, 0.9.37 is right.
 
 **Patched build 6** (0.9.42-bierdav.6) against 0.9.41, Linux x64: nothing is worse. Fixed besides what build 5 fixes: 45, 25, 51
 with every shape (51a–51l) and one check of 50 (a variable assigned in a local function). The regressions of build 5 are gone: 41,
