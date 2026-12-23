@@ -13,9 +13,9 @@ on:
       only: { default: '^(68|70|73)-' }
       parts: { default: '18' }
 env:
-  FROM: ${{ inputs.from || 'v0.9.37' }}
-  TO: ${{ inputs.to || 'v0.9.38' }}
-  ONLY: ${{ inputs.only || '^(68|70|73)-' }}
+  FROM: ${{ inputs.from || '995a52260' }}
+  TO: ${{ inputs.to || '8cdcff085' }}
+  ONLY: ${{ inputs.only || '^40d-' }}
   PARTS: ${{ inputs.parts || '18' }}
 jobs:
   list:
@@ -59,14 +59,3 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'result-${{ matrix.commit.n }}', path: result.md }
-  x64-78:
-    if: ${{ github.event_name == 'push' }}
-    runs-on: ubuntu-latest
-    env: { GH_TOKEN: '${{ github.token }}', ONLY: '^78-' }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with: { dotnet-version: '10.0.x' }
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '21' }
-      - run: tests/retest/all.sh 0.9.41 build:6 0.9.42-beta1 | tee "$GITHUB_STEP_SUMMARY"
