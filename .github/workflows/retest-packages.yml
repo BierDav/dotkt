@@ -15,15 +15,15 @@ on:
   workflow_dispatch:
     inputs:
       packages:
-        description: What to compare with 0.9.41, see tests/retest/all.sh (build:<n>, run:<verify run id>, a version)
-        default: build:5 build:6
+        description: What to compare with 0.9.41, see tests/retest/all.sh (build:<n>, trial:<commit>, run:<verify run id>, a version)
+        default: build:6 trial:4b9d5b8e0
       only:
         description: Regex on the names of the entries (empty = all)
         default: ''
 
 env:
   GH_TOKEN: ${{ github.token }}
-  PACKAGES: ${{ inputs.packages || 'build:5 build:6' }}
+  PACKAGES: ${{ inputs.packages || 'build:6 trial:4b9d5b8e0' }}
 
 jobs:
   table:
@@ -34,7 +34,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ ubuntu-latest, macos-15 ]
-        part: [ 0, 1, 2, 3, 4, 5, 6, 7, 8 ]
+        part: [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 ]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -47,8 +47,6 @@ jobs:
           FILTER: ${{ inputs.only }}
           PART: ${{ matrix.part }}
         run: |
-          # The parts must cover every entry.
-          if ls tests/retest | grep -E '^[0-9]' | grep -qv '^[0-8]'; then echo 'add a part for the new entries' >&2; exit 2; fi
           export ONLY="$(ls tests/retest | grep "^$PART" | grep -E "${FILTER:-.}" | sed 's/.*/^&$/' | paste -sd'|' -)"
           [[ -n "$ONLY" ]] || { echo 'no entries' > table.md; exit 0; }
           tests/retest/all.sh 0.9.41 $PACKAGES | tee -a table.md "$GITHUB_STEP_SUMMARY"
