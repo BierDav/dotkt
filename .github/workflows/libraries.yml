@@ -1,0 +1,57 @@
+# The DotKtX libraries built and tested with the packages of plain main and of all nine fixes, then the entries of
+# tests/retest (clr/retest-0.9.41) that use them. Publishes nothing.
+name: libraries
+permissions: { contents: read, actions: read }
+on:
+  push: { branches: [ probe/upstream-libraries ] }
+jobs:
+  side:
+    name: ${{ matrix.side }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [ { side: base, run: '51225726001' }, { side: fixed, run: '51226439659' } ]
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: clr/retest-0.9.41 }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/download-artifact@v4
+        with: { name: ci-nuget-feed, path: feed, run-id: '${{ matrix.run }}', github-token: '${{ github.token }}' }
+      - name: Libraries with their tests
+        shell: bash
+        run: |
+          feed=$PWD/feed; cat feed/source-commit.txt; export NUGET_PACKAGES=$RUNNER_TEMP/packages
+          for lib in atomicfu serialization coroutines compose; do
+            git clone -q --depth 1 -b clr/patched "https://github.com/BierDav/dotktx.$lib" "$RUNNER_TEMP/$lib"; cd "$RUNNER_TEMP/$lib"
+            sed -i -E 's/("DotKt\.Sdk(\.Mpp)?": )"[^"]*"/\1"0.9.42-beta1"/' global.json
+            rm -rf patched-feed; ln -s "$feed" patched-feed
+            # The published SDK has the same version: DotKt packages may only come from the feed of this run.
+            python3 - <<'PY'
+          p = "NuGet.config"; s = open(p).read()
+          s = s.replace("</packageSources>", """</packageSources>
+            <packageSourceMapping><clear />
+              <packageSource key="patched"><package pattern="DotKt.*" /><package pattern="DotKtX.AtomicFU" /><package pattern="DotKtX.Coroutines" /></packageSource>
+              <packageSource key="dotkt-remote"><package pattern="DotKtX.*" /></packageSource>
+              <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+            </packageSourceMapping>""")
+          open(p, "w").write(s)
+          PY
+            if bash scripts/verify.sh > "$RUNNER_TEMP/$lib.log" 2>&1; then echo "LIBRARY $lib: passed"; else echo "LIBRARY $lib: FAILED"; tail -30 "$RUNNER_TEMP/$lib.log"; fi
+            bash scripts/pack.sh > "$RUNNER_TEMP/$lib-pack.log" 2>&1 || { echo "LIBRARY $lib: PACK FAILED"; tail -15 "$RUNNER_TEMP/$lib-pack.log"; }
+            cp artifacts/packages/*-bierdav.*.nupkg "$feed/"
+          done
+          cmp "$NUGET_PACKAGES/dotkt.toolchain/0.9.42-beta1/dotkt.toolchain.0.9.42-beta1.nupkg" "$feed/DotKt.Toolchain.0.9.42-beta1.nupkg" && echo "SDK is that of the run"; ls "$feed"
+      - name: Entries that use a library
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          rm -f feed/source-commit.txt
+          for e in $(grep -l DotKtX tests/retest/[0-9]*/app/*.ktproj | cut -d/ -f3 | sort -u); do DOTKT_LOCAL_FEED=$PWD/feed tests/retest/run.sh "$e" 0.9.42-beta1 | cut -f1,3- | sed 's/^/ENTRY /' || true; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'libraries-${{ matrix.side }}', path: 'build/retest/**/*.log' }
