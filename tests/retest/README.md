@@ -39,6 +39,7 @@ The last column compares the published beta with 0.9.41, see [below](#0942-beta1
 | 20 | Suspend lambda, or reference to a suspend function, in the arguments of `this(...)` or a superclass constructor, also `object : Base({ … })` | 20 | broken | **broken** | **broken** | unchanged |
 | 21 | `for` over a .NET type that is `IEnumerable<KeyValuePair<K, V>>` | 21 | works | **broken, regression** | **broken** | **fixed** |
 | 22 | Initializer of an `object` or companion runs code that reads the same object, also in a default argument (every `AnimatedContent`) | 22 | broken | **broken** | **broken** | unchanged |
+| 22b | A lambda of an inline function in the initializer of a companion or an object calls a function of it, which reads one of its properties: `val all = names.map { entry(it) }` | 22b | broken | **broken** | **broken** | unchanged |
 | 23 | Class implementing `MutableMap.MutableEntry<String, V>`, one argument fixed and one generic | 23 | broken | **broken** | **broken** | unchanged |
 | 24 | `x?.genericCall()` that returns a nullable number or Boolean (`map?.get(k)`), see below for the rule (tmyt/dotkt#2632) | 24 | broken | **broken** | **broken** | unchanged |
 | 24b | The same with a nullable function value: `f?.invoke(3)` that returns `Int?` or `Long?` (tmyt/dotkt#2632) | 24b | broken | **broken** | **broken** | unchanged |
@@ -90,6 +91,17 @@ The last column compares the published beta with 0.9.41, see [below](#0942-beta1
 | 64 | A lambda in a `catch` block of a suspend function reads the exception, and the block makes a suspend call: `catch (e: Exception) { withContext(main) { show(e.message) } }`: build error | 64 | build error | **broken** | **broken** | unchanged |
 | 65 | A `crossinline` suspend lambda inside another one, in a function with two type parameters, when the inner one uses only one of them: build error | 65 | build error | **broken** | **broken** | unchanged |
 | 66 | An `object` expression in a `for` loop, with an `if`, `when` or loop in one of its methods: build error | 66; controls 66b | build error | **broken** | not run | unchanged |
+| 67 | A local function in a `for` loop over a range or a list, also a reference to one: build error | 67; controls 67b | build error | **build error** | **build error** | unchanged |
+| 68 | `x in 1..9` with a nullable `x` that is null, also `!in`, `until`, a range in a variable, `when` branches and `text.getOrNull(i) in 'a'..'z'`: an exception instead of false | 68 | works | **broken, regression** | **broken, regression** | unchanged |
+| 69 | A class narrows the type of a property that its base class, in another assembly, only inherits from an interface: build error | 69 | build error | **build error** | **build error** | unchanged |
+| 70 | `override val length: Long` over `Long?` of a class in another assembly, also `Int`, `Boolean`, functions and object expressions: with the base type, callers get the base class's value | 70 | works | **broken, regression** | **broken, regression** | unchanged |
+| 71 | A reified function passes its type argument `Int?` on to `<reified U : Any> f(value: U?)`: there `U::class == Int::class` is false | 71 | broken | **broken** | **broken** | unchanged |
+| 72 | Strings compared as `Comparable`: `sorted`, `sortedBy`, `compareBy`, `maxOf`, `binarySearch`, `in "a".."z"` use the order of the culture (`a B c D`), not of the characters (`B D a c`) | 72 | broken | **broken** | **broken** | unchanged |
+| 73 | `remove` or `clear` on an own interface that extends `MutableSet`, `MutableList` or `MutableCollection`, with an own generic class as the element: build error | 73; controls 73b | works | **build error, regression** | **build error, regression** | unchanged |
+| 74 | `e is IndexOutOfBoundsException` is false for the exception of a list or of `substring`, `catch` is right; and `catch (e: IllegalArgumentException)` takes it | 74 | broken | **broken** | **broken** | unchanged |
+| 75 | A list that changes while a `for` loop runs over it: no `ConcurrentModificationException`, the loop goes on; `forEach` throws an `InvalidOperationException` | 75 | broken | **broken** | **broken** | unchanged |
+| 76 | `remove` with an element that the collection cannot contain, also an own `Map.Entry` in a copy of `map.entries`: an exception instead of false | 76 | broken | **broken** | **broken** | unchanged |
+| 77 | A `var` that is assigned twice and read in a local function, with an object that was created for another type argument (a shared empty collection): `InvalidCastException` | 77 | broken | **broken** | **broken** | unchanged |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** | unchanged |
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
@@ -116,21 +128,26 @@ Ordered by how likely ordinary Kotlin code is to hit them **without an error**. 
 |---|---|---|---|
 | 1 | 8 | a retry or poll loop: `while (…) { try { fetch() } catch … }` | the call runs once, later rounds reuse its result |
 | 2 | 24 | `fun f(m: Map<String, Long>?) = m?.get(k)`, `list?.firstOrNull()` | random number, `null` or 0; some forms throw on x64 |
-| 3 | 28 | `for (i in 1..n) { val x = next() ?: return … }` or `next()!!` in a suspend function | the expression runs once, or runs although the loop is empty |
-| 4 | 26b, 26 | a composable with `level: Level = Level.INFO`; `level!!.ordinal`, `level!! > Level.INFO` | the composable is not updated; the ordinal is always 1 |
-| 5 | 7 | `"${count ?: "?"}"`, `val x: Any = a ?: "none"` | random text or a cut number; `Int? ?: Int?` throws |
-| 6 | 27 | any `try { suspendCall() } finally { … }` with threads | `finally` runs twice (13 of 180,000 runs) or is skipped (seen only when forced) |
-| 7 | 1 | `x >= 4 * y` with an `Int` on the left of a wider number | comparisons throw; before a suspend call in an argument list the value is cut silently |
-| 8 | 34, 34b | `if (state === State.Loading)` with `state: State?`, `map[key] === State.Loading`; `AtomicReference(State.Loading).update { … }` | always false; between two nullable enums always true; `update` never returns |
-| 9 | 37 | a local `fun add(x: T) { count++ }` in a suspend function, called as `add(fetch())` | the write is lost |
-| 10 | 53 | `when (x) { is IntArray -> …; is Array<*> -> … }` with an `Array<Level>` in `x` | takes the first branch and shows `[0, 1]` instead of `[A, B]` |
-| 11 | 3 | an extension property on `CharSequence` | garbage or a crash |
+| 3 | 72 | `names.sorted()`, `sortedBy { it.title }`, `keys.binarySearch(word)` | another order; a search in a list that is sorted by characters misses entries |
+| 4 | 28 | `for (i in 1..n) { val x = next() ?: return … }` or `next()!!` in a suspend function | the expression runs once, or runs although the loop is empty |
+| 5 | 26b, 26 | a composable with `level: Level = Level.INFO`; `level!!.ordinal`, `level!! > Level.INFO` | the composable is not updated; the ordinal is always 1 |
+| 6 | 7 | `"${count ?: "?"}"`, `val x: Any = a ?: "none"` | random text or a cut number; `Int? ?: Int?` throws |
+| 7 | 70 | a class of the app that overrides `Long?` of a library with `Long`: `contentLength` of a request body | the library sees null |
+| 8 | 27 | any `try { suspendCall() } finally { … }` with threads | `finally` runs twice (13 of 180,000 runs) or is skipped (seen only when forced) |
+| 9 | 1 | `x >= 4 * y` with an `Int` on the left of a wider number | comparisons throw; before a suspend call in an argument list the value is cut silently |
+| 10 | 74 | `if (e is IndexOutOfBoundsException)`, `when (e) { is … }` | the branch is not taken |
+| 11 | 34, 34b | `if (state === State.Loading)` with `state: State?`, `map[key] === State.Loading`; `AtomicReference(State.Loading).update { … }` | always false; between two nullable enums always true; `update` never returns |
+| 12 | 75 | `for (x in list) list.add(…)`, a list that two threads use | the loop skips elements or never ends |
+| 13 | 37 | a local `fun add(x: T) { count++ }` in a suspend function, called as `add(fetch())` | the write is lost |
+| 14 | 53 | `when (x) { is IntArray -> …; is Array<*> -> … }` with an `Array<Level>` in `x` | takes the first branch and shows `[0, 1]` instead of `[A, B]` |
+| 15 | 71 | `settings[key] = value` in a reified function called with `Int?` | the type is not recognised |
+| 16 | 3 | an extension property on `CharSequence` | garbage or a crash |
 
-These stop with an exception at run time: 57 to 63, 54, 15 and 19 (value of a suspend lambda; 54 is by far the most common of them), 55 (function reference as a suspend
+These stop with an exception at run time: 68 (null in a range), 22b, 76, 77, 57 to 63, 54, 15 and 19 (value of a suspend lambda; 54 is by far the most common of them), 55 (function reference as a suspend
 function), 22 (object read in its own initializer), 16
 (`substring` as `CharSequence`), 17 and 17c (function value, or `@Composable`
 lambda, as `fun interface`), 2 (generic override), 4 (`::f.name`), 29 (`as? SomeEnum`), 30 (serializer of a class with a
-bounded type parameter), 31, 32, 40, 9c, 23, 18 (x64 only). 35 ends the process. These stop the build: 28b, 56, 25, 21, 39, 14, 9a, 9b, 20, 38, 6, 5. 28b is by far the most common of them.
+bounded type parameter), 31, 32, 40, 9c, 23, 18 (x64 only). 35 ends the process. These stop the build: 67, 69, 73, 28b, 56, 25, 21, 39, 14, 9a, 9b, 20, 38, 6, 5. 28b is by far the most common of them.
 
 33 and 33b are silent, but ordinary code is unlikely to hit them: `suspendCoroutine` and `suspendCancellableCoroutine` are safe.
 
@@ -205,6 +222,8 @@ sources and the dumped IR; the compiler was not changed. "Confirmed" means that 
 22. `TypeInitializationException` with a `NullReferenceException` inside, on first use. Kotlin/JVM 2.5.0 runs the same program
     correctly. *Workaround:* pass the object as an argument or receiver. *Code (confirmed in the CIR):* the static `INSTANCE`
     field is set to `new X()`, and that constructor runs the initializers (`K/BirEmitterDeclarations.kt:2341`).
+22b. The same exceptions and the same cause as 22; it is in the table on its own because nothing in the code names the object. A direct call, `init` and an
+    ordinary class are right. *Workaround:* a plain call per element, or `by lazy`.
 23. `TypeLoadException: Method 'get_key' in type 'Entry`2' ... does not have an implementation`. *Workaround:* make both type
     arguments generic. *Code:* the class has a bridge for `Map.Entry.get_key` but none for `MutableEntry` (seen in the CIR). In
     bug 2 no bridge is generated at all, so this is probably a separate fault in the same area.
@@ -343,9 +362,36 @@ the next builds. The same for 42 with an early exit in a suspend function; the o
     probably numbers its type parameters on its own.
 
 66. `conflicting type declarations for 'dotkt$obj0'`; on 0.9.37 `duplicate declaration identity … in nullable-witness analysis`. Not with
-    `while`, `repeat`, or an `if` that is a value. *Workaround:* create the object in a function of its own. *Code (confirmed in the BIR):*
+    `while`, `repeat`, or an `if` that is a value. A call of an inline function in the method, `formats.map { }`, is enough. *Workaround:* create the object in a function of its own. *Code (confirmed in the BIR):*
     `K/BirEmitterControlFlow.kt:165` emits the loop body twice, and the two copies differ in the `id` of their labels, which
     `Equivalent` in `B/Binding/Identity/DeclarationSelectionCustody.cs` does not allow for.
+
+67. `Duplicate local function identity: local1`. Not with `while`, over an array, or with a lambda. *Workaround:* a function outside the loop, or a lambda.
+    *Code (confirmed in the BIR):* like 66, `K/BirEmitterControlFlow.kt` emits the loop body twice; `NullableRepresentationDemand.Typed.cs:269` stops at the second copy.
+68. `InvalidOperationException: Nullable object must have a value`. `step`, `downTo`, lists and own `contains` functions are right. *Workaround:*
+    `x != null && x in 1..9`. *Code (confirmed in the CIR):* bir2cir reads `.Value` of the argument, although the parameter of the standard library's `contains` is nullable.
+69. `property override bridges do not form one unique CLR Property shape`. Functions, a class that implements the interface itself, and one assembly are right.
+    *Workaround:* a local abstract class in between that declares the property with the old type. *Code:* not found.
+70. Silent. `String` over `String?`, the same type, interfaces and one assembly are right. *Workaround:* override with the nullable type, `override val length: Long?`.
+    *Code:* not found; probably no bridge for the base class's slot, `B/Lowering/Generics/KotlinOverrideSlotBridge/`.
+71. Silent, or the `else` branch throws. `String?` and a direct call are right. *Workaround:* check for null first and call with the type argument `Int`. *Code (confirmed in
+    the BIR):* Kotlin infers `T & Any`, kotc emits `T` as the type argument, so `U` becomes `Nullable<int>`.
+72. Silent. `<`, `compareTo` and `String.CASE_INSENSITIVE_ORDER` are right. "a\u200b" and "a" even count as equal. *Workaround:* `<InvariantGlobalization>true</InvariantGlobalization>` in the
+    project of the app: every check passes with it. *Code (from reading it):* `Comparable` is `System.IComparable`, and `clrErasedCompareTo` in
+    `libraries/stdlib/clr/kotlin/ComparisonsClr.kt:54` calls `String.CompareTo(object)`, which compares by the culture.
+73. `bound call 'Bag$star.Remove' carries no selected declaration`; with an interface that extends only `MutableCollection`, `ICollection`1.Remove … accepts 0 declarations`.
+    `add`, `contains` and `MutableMap` are right. *Workaround:* `(bag as MutableSet<Box<Int>>).remove(box)`. *Code:* raised in `B/Binding/Identity/DeclarationSelectionCustody.cs:348`.
+74. .NET lists and strings throw `ArgumentOutOfRangeException`, a subclass of `ArgumentException`, which is Kotlin's `IllegalArgumentException`. *Workaround:* check the
+    index first, or catch it. *Code (from reading it):* `B/Lowering/ControlFlow/CatchClauseWidening.Source.cs:6` accepts both classes for a `catch`; nothing does it for `is`.
+75. Sets and maps are right. *Workaround:* loop over `list.toList()`. *Code (from reading it):* `ArrayListIterator` in `libraries/stdlib/clr/kotlin/collections/TypeAliasesClr.kt:104` has no
+    modification count; `forEach` uses the .NET enumerator, whose exception nobody translates.
+76. `ArgumentException: Object of type 'System.String' cannot be converted to type 'System.Int32'`, for null `NullReferenceException`. `contains` is right. *Workaround:*
+    `removeAll { it == x }`. *Code:* thrown in `starProjectionInvoke`, which passes the element on without checking its type.
+77. A lambda, a `val`, a field and a parameter are right. *Workaround:* a lambda in place of the local function. *Code (confirmed in the CIR):* the local function gets the
+    variable by reference as `Box<String>`, so its value is cast to that type; elsewhere it is `Box$star`.
+
+22b and 67 to 77 come from quackjs, innertubex, multiplatform-settings, kotlinx.collections.immutable and glyphmind (`clr/` on `clr/dotkt` of BierDav/Metrolist). Every program passes on the JVM
+(Kotlin 2.5.0). The column "main" means upstream main 228634090 with the ten fixes (51685f0b2) for them; build 6 gives the same.
 
 66 fails in build 6 too. 57 to 61 and 63 are the same on main at a14aa08d and in build 6; so is 62b on main and 62 in build 6. 61, 64 and 65 are the same on
 main at ad8e25344 (0.9.42-beta1) and in build 6. In 60b, 0.9.37 is right.
