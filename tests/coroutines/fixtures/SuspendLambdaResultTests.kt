@@ -4,6 +4,7 @@ package coroutinetests.lambdaresult
 import NUnit.Framework.TestAttribute
 import NUnit.Framework.Legacy.ClassicAssert.AreEqual as assertEquals
 import dotkt.support.blockOn
+import kotlin.reflect.*
 
 private suspend fun <T> within(block: suspend () -> T): T = block()
 private suspend fun <T> orNull(block: suspend () -> T): T? = block()
@@ -79,10 +80,15 @@ private class Slot<T>(val data: T)
 private val sequence = Slot<CharSequence>("hello")
 private suspend fun <T> stored(block: suspend () -> T): Int { val value: T = block(); return if (value == null) 0 else 1 }
 
-private class Sized(val size: Int)
-private suspend fun propertyInFunctionType(): (Sized) -> Int { val size = within { Sized::size }; check(size.name == "size"); return { size.get(it) + 1 } }
-private suspend fun propertyAsFunction(): Int { val size = within<(Sized) -> Int> { pause(); Sized::size }; return size(Sized(5)) }
-private suspend fun propertyInOuterLocal(): Int { val size: (Sized) -> Int = Sized::size; return within { size(Sized(5)) + within { size(Sized(1)) } } }
+private class Sized(val size: Int, var count: Int)
+private fun <T> asAny(block: suspend () -> T): Any? = blockOn(block)
+private fun callOr(size: KProperty1<Sized, Int>?): Int = blockOn<((Sized) -> Int)?> { size }?.invoke(Sized(4, 0)) ?: -1
+private fun callBoundOr(size: KProperty0<Int>?): Int = blockOn<(() -> Int)?> { size }?.invoke() ?: -1
+private fun chosenIsNull(on: Boolean): Boolean = blockOn<((Sized) -> Int)?> { if (on) Sized::size else null } == null
+private fun isProperty(): Boolean = asAny<(Sized) -> Int> { Sized::size } is KProperty<*>
+private fun isMutableProperty(): Boolean = asAny<() -> Int> { Sized(1, 2)::count } is KMutableProperty<*>
+private fun isSame(): Boolean { val size = Sized::size; return size === asAny<(Sized) -> Int> { size } }
+private fun isEqual(): Boolean { val count = Sized(1, 2)::count; return count == asAny<() -> Int> { count } }
 
 class SuspendLambdaResultTests {
     @TestAttribute
@@ -154,9 +160,20 @@ class SuspendLambdaResultTests {
     fun localsOfTheLambdaStayInTheLambda() = assertEquals("7 outer 5 null abc 3", blockOn { sameNames() })
 
     @TestAttribute
-    fun propertyReferencesTakeTheResultTypeOfTheLambda() {
-        assertEquals(5, blockOn { propertyInFunctionType() }(Sized(4)))
-        assertEquals(5, blockOn { propertyAsFunction() })
-        assertEquals(6, blockOn { propertyInOuterLocal() })
+    fun aMissingPropertyReferenceStaysNull() {
+        assertEquals(-1, callOr(null))
+        assertEquals(4, callOr(Sized::size))
+        assertEquals(-1, callBoundOr(null))
+        assertEquals(7, callBoundOr(Sized(7, 0)::size))
+        assertEquals(true, chosenIsNull(false))
+        assertEquals(false, chosenIsNull(true))
+    }
+
+    @TestAttribute
+    fun aPropertyReferenceStaysTheSameReference() {
+        assertEquals(true, isProperty())
+        assertEquals(true, isMutableProperty())
+        assertEquals(true, isSame())
+        assertEquals(true, isEqual())
     }
 }
