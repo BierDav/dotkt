@@ -234,4 +234,5 @@ def main():
         git("push", "-q", "--atomic", "origin", f"HEAD:refs/heads/{target}", f"refs/tags/patched-{sdk}", cwd=tree)
 
 
-main()
+if __name__ == "__main__":
+    main()
