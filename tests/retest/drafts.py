@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Runs the programs in DRAFTS.md exactly as they are written there, and prints what each one says.
-    drafts.py <sdk version> [--feed DIR] [--jvm KOTLIN_HOME] [--only REGEX] [--out DIR] [--jobs N]
+    drafts.py <sdk version> [--feed DIR] [--jvm KOTLIN_HOME] [--only REGEX] [--out DIR] [--jobs N] [--json FILE]
 A section starts with `## <number>. `. Every Kotlin block with a main function is a program, called 3, 3.2, 3.3 in section 3. A line `// lib/Name.kt` or
 `// net/Name.cs` starts a file of a Kotlin or a C# library, `// common/Name.kt` one of the common code of a multiplatform project. `<!-- Package: X 1.0 -->` (`*` for DotKtX.Coroutines) and
 `<!-- NativeAOT -->` in the section say what else its programs need. The expected outputs in the file are compared by eye, or with --jvm.
---feed takes DotKt.* from a directory, for packages of an unreleased commit. --jvm also runs them on the JVM, where that is possible."""
-import argparse, concurrent.futures as cf, os, re, shutil, subprocess, sys
+--feed takes DotKt.* from a directory, for packages of an unreleased commit. --jvm also runs them on the JVM, where that is possible.
+--json writes {program: output}; recheck.py reads it."""
+import argparse, concurrent.futures as cf, json, os, re, shutil, subprocess, sys
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 a = argparse.ArgumentParser(); a.add_argument("sdk"); a.add_argument("--feed"); a.add_argument("--jvm"); a.add_argument("--only", default=".*"); a.add_argument("--out", default="build/drafts")
-a.add_argument("--jobs", type=int, default=4); a.add_argument("--file", default=str(HERE / "DRAFTS.md")); a.add_argument("--rid", default="linux-x64"); a = a.parse_args()
+a.add_argument("--jobs", type=int, default=4); a.add_argument("--file", default=str(HERE / "DRAFTS.md")); a.add_argument("--rid", default="linux-x64"); a.add_argument("--json"); a = a.parse_args()
 OUT = Path(a.out).resolve() / (a.sdk + ("-feed" if a.feed else "")); OUT.mkdir(parents=True, exist_ok=True)
 ENV = {**os.environ, "MSBUILDDISABLENODEREUSE": "1", "DOTNET_NOLOGO": "1", "DOTNET_CLI_TELEMETRY_OPTOUT": "1"}
 if a.feed: ENV["NUGET_PACKAGES"] = str(OUT / "packages")   # a packed SDK can reuse the number of a released one
@@ -72,6 +73,7 @@ if a.feed and chosen: first, *rest = chosen
 else: first, rest = None, chosen
 results = [one(first)] if first else []   # the first one fills the package cache
 with cf.ThreadPoolExecutor(a.jobs) as pool: results += pool.map(one, rest)
+if a.json: Path(a.json).write_text(json.dumps({n: t for n, t, _ in results}, indent=1))
 for number, text, java in results:
     text = "\n".join(text.splitlines()[:9])
     print(f"== {number}" + (": same as the JVM" if java is not None and java.strip() == text.strip() else "")); print("\n".join(l[:420] for l in text.splitlines()))
