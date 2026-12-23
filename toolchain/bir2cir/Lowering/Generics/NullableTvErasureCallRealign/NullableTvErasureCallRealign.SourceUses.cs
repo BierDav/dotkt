@@ -88,17 +88,6 @@ static partial class NullableTvErasureCallRealign
         return context;
     }
 
-    // A suspend lambda is a callable of its own: no local is shared with the enclosing method (a read of a captured
-    // value states its own type), and `return` hands an object to the coroutine, whatever the lambda's result type.
-    static Ctx SourceUseContext(BirNewSuspendLambda lambda, Ctx enclosing)
-    {
-        var context = new Ctx { Idx = enclosing.Idx, Ret = new TypeNode.Nullable(new TypeNode.Fqn("kotlin.Any")),
-            OwnerNullableFrame = enclosing.OwnerNullableFrame, MethodNullableFrame = enclosing.MethodNullableFrame };
-        foreach (var parameter in lambda.Params.OrEmpty())
-            if (parameter.Name.HasValue && parameter.Type.HasValue) context.Env[parameter.Name.Value] = parameter.Type.Value;
-        return context;
-    }
-
     static void SourceUseMethod(BirFunctionDeclaration method, DeclIndex index, NullableRepresentationFrame owner)
         => SourceUseStatements(method.Body.OrEmpty(), SourceUseContext(index, method.Params.OrEmpty(),
             method.Ret.OrDefault(), owner, method.NullableRepresentationFrame.OrDefault()));
@@ -129,9 +118,13 @@ static partial class NullableTvErasureCallRealign
             // remaining declared-use capability, flow their executable regions
             // as well as construction operands; later synthesis does not
             // replace this source-use analysis.
-            var body = node is BirNewSuspendLambda lambda ? SourceUseContext(lambda, context) : context;
-            SourceUseStatements(region.Statements, body);
-            if (region.Result is { } result) result.Replace(SourceUseEval(result.Value, body, out _));
+            // A suspend lambda returns an object to the coroutine, not the
+            // result of the enclosing function.
+            var enclosing = context.Ret;
+            if (node is BirNewSuspendLambda) context.Ret = null;
+            SourceUseStatements(region.Statements, context);
+            if (region.Result is { } result) result.Replace(SourceUseEval(result.Value, context, out _));
+            context.Ret = enclosing;
         });
     }
 
