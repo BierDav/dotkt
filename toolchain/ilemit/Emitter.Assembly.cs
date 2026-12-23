@@ -443,6 +443,11 @@ sealed partial class Emitter
     void GuardBody(Action emit)
     {
         try { emit(); }
+        // Diagnostic build: name every method that cannot be written, not only the first. The assembly is not usable then.
+        catch (Exception ex) when (Environment.GetEnvironmentVariable("DOTKT_LIST_REFUSALS") != null)
+        {
+            Console.Error.WriteLine($"REFUSED {(ex is CirEmitException ? "" : CurrentDecl + ": ")}{ex.Message}");
+        }
         catch (CirEmitException) { throw; }
         catch (Exception ex) { throw new CirEmitException(CurrentDecl, ex.Message, ex); }
     }

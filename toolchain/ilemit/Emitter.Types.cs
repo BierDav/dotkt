@@ -160,6 +160,12 @@ sealed partial class Emitter
     {
         var pool = tv.Scope == "method" ? _curMethodParams : _curTypeParams;
         if (pool != null && tv.I >= 0 && tv.I < pool.Count) return pool[tv.I];
+        if (Environment.GetEnvironmentVariable("DOTKT_LIST_REFUSALS") != null)
+        {
+            // Diagnostic build: report it, and write the body with object in its place.
+            Console.Error.WriteLine($"REFUSED {CurrentDecl}: unresolved CIR {tv.Scope} generic parameter at index {tv.I}");
+            return MapType(new DotKt.Bir.TypeNode.Fqn("object"));
+        }
         throw new NotSupportedException(
             $"unresolved CIR {tv.Scope} generic parameter at index {tv.I}; "
             + "bir2cir must provide the exact CLR generic-parameter frame");
