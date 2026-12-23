@@ -4,8 +4,8 @@ permissions: { contents: read, actions: read }
 on:
   push: { branches: [ probe/upstream-batteries-ten ] }
 env:
-  BASE_RUN: '51225726001'
-  FIXED_RUN: '51253821318'
+  BASE_RUN: '51264724480'
+  FIXED_RUN: '51283964979'
 jobs:
   program:
     name: ${{ matrix.program }}
@@ -56,7 +56,7 @@ jobs:
       - name: Packages of main, of each of the two fixes, and of all ten
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          for f in main:51225726001 generic-only:51226425822 lambda-only:51253815815 ten:51253821318; do gh run download "${f#*:}" -R "$GITHUB_REPOSITORY" -n ci-nuget-feed -D "feeds/${f%%:*}"; done
+          for f in main:51264724480 generic-only:51226425822 lambda-only:51253815815 ten:51283964979; do gh run download "${f#*:}" -R "$GITHUB_REPOSITORY" -n ci-nuget-feed -D "feeds/${f%%:*}"; done
       - name: Results against Kotlin/JVM
         run: |
           for s in main generic-only lambda-only ten; do batteries/run.sh lambda-functions feeds/$s $s & done; wait
