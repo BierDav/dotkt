@@ -4,8 +4,8 @@ permissions: { contents: read, actions: read }
 on:
   push: { branches: [ probe/upstream-batteries-ten ] }
 env:
-  BASE_RUN: '51264724480'
-  FIXED_RUN: '51283964979'
+  BASE_RUN: '51284614720'
+  FIXED_RUN: '51300448146'
 jobs:
   program:
     name: ${{ matrix.program }}
@@ -53,13 +53,13 @@ jobs:
         with: { dotnet-version: '10.0.x' }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '21' }
-      - name: Packages of main, of each of the two fixes, and of all ten
+      - name: Packages of main and of all ten
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          for f in main:51264724480 generic-only:51226425822 lambda-only:51253815815 ten:51283964979; do gh run download "${f#*:}" -R "$GITHUB_REPOSITORY" -n ci-nuget-feed -D "feeds/${f%%:*}"; done
+          for f in main:51284614720 ten:51300448146; do gh run download "${f#*:}" -R "$GITHUB_REPOSITORY" -n ci-nuget-feed -D "feeds/${f%%:*}"; done
       - name: Results against Kotlin/JVM
         run: |
-          for s in main generic-only lambda-only ten; do batteries/run.sh lambda-functions feeds/$s $s & done; wait
-          for s in main generic-only lambda-only ten; do o=batteries/work/lambda-functions-$s/$s.txt; [ -f "$o" ] || { echo "SIDE $s: no result"; continue; }
+          for s in main ten; do batteries/run.sh lambda-functions feeds/$s $s & done; wait
+          for s in main ten; do o=batteries/work/lambda-functions-$s/$s.txt; [ -f "$o" ] || { echo "SIDE $s: no result"; continue; }
             echo "SIDE $s: $(diff <(cat batteries/lambda-functions/jvm.txt) "$o" | grep -c '^<') of $(wc -l < batteries/lambda-functions/jvm.txt) unlike Kotlin/JVM"; diff batteries/lambda-functions/jvm.txt "$o" | grep '^>' | cut -c1-200 | head -40; done
           diff batteries/lambda-functions/jvm.txt batteries/work/lambda-functions-ten/ten.txt
