@@ -1,0 +1,15 @@
+<Project Sdk="DotKt.Sdk">
+  <!-- An application outside the repositories, set up as eng/trial/README.md says. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1605;NU1608</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="DotKtX.AtomicFU" Version="0.9.22-main.4b9d5b8e0.1" />
+    <PackageReference Include="DotKtX.Coroutines" Version="0.9.20-main.4b9d5b8e0.1" />
+    <PackageReference Include="DotKtX.AndroidX.Collection" Version="0.1.7-main.4b9d5b8e0.1" />
+    <PackageReference Include="DotKtX.AndroidX.Compose.Runtime" Version="0.1.7-main.4b9d5b8e0.1" />
+    <PackageReference Include="DotKtX.Serialization.Json" Version="0.1.1-main.4b9d5b8e0.1" />
+  </ItemGroup>
+</Project>
