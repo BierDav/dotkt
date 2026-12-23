@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [ { side: base, run: '51225726001' }, { side: fixed, run: '51253821318' } ]
+        include: [ { side: base, run: '51264724480' }, { side: fixed, run: '51283964979' } ]
     steps:
       - uses: actions/checkout@v4
         with: { ref: clr/retest-0.9.41 }
