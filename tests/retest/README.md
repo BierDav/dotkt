@@ -399,7 +399,8 @@ the next builds. The same for 42 with an early exit in a suspend function; the o
     Found in the test support for quackjs.
 
 22b and 67 to 78 come from quackjs, innertubex, multiplatform-settings, kotlinx.collections.immutable and glyphmind (`clr/` on `clr/dotkt` of BierDav/Metrolist). Every program passes on the JVM
-(Kotlin 2.5.0). The column "main" means upstream main 228634090 with the ten fixes (51685f0b2) for them; build 6 gives the same.
+(Kotlin 2.5.0). The column "main" means upstream main 228634090 with the ten fixes (51685f0b2) for them; build 6 and main 995a52260 give the same.
+The regressions 68, 70 and 73 start with 0.9.38.
 
 66 fails in build 6 too. 57 to 61 and 63 are the same on main at a14aa08d and in build 6; so is 62b on main and 62 in build 6. 61, 64 and 65 are the same on
 main at ad8e25344 (0.9.42-beta1) and in build 6. In 60b, 0.9.37 is right.
@@ -460,6 +461,9 @@ to the PR, not run here). All other entries are unchanged, also 43, 44 and 49 to
 fail as with 0.9.41.
 
 45b passes on build 5. PR #12 gives up those reads from 382098b77 on, because they broke programs that work on main. *Workaround* for `List<F>.Add(f)`: `val g: F = f; list.Add(g)`.
+
+By design: `String.hashCode()` is .NET's, with another value in every process (tmyt/dotkt#167), so also the hash of a data class, `Pair`, list or map with a string in it.
+Code that stores such a hash, as Metrolist does for its translations, does not find it again. The hashes of `Boolean` and `Char` have other values than on the JVM.
 
 By design: `r is String` is true for a `StringBuilder` that went through a `CharSequence`, because that takes a snapshot as a
 string (`docs/dotkt-semantics.md`, 5b). A .NET struct receiver that its own argument changes, `s.AddDays(run { s = …; 1.0 })`,
