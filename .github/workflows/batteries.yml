@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        program: [ function-values, conditional-0, conditional-1, conditional-2, conditional-3, suspend-11, suspend-12, suspend-13, suspend-14, suspend-15 ]
+        program: [ suspend-11, suspend-12, suspend-14, suspend-z1, suspend-z2, suspend-z3, suspend-z4, suspend-z5, suspend-z6 ]
     env:
       PROGRAM: ${{ matrix.program }}
     steps:
