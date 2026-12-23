@@ -114,7 +114,7 @@ The last column compares the published beta with 0.9.41, see [below](#0942-beta1
 | 87 | `c is Int && c < 14` with `c: Comparable<*>`, also the element type of `listOf(1, "a")`: the comparison is always false | 87 | broken | **broken** | **broken** | not run |
 | 88 | A suspend lambda written in the argument of a `crossinline` parameter that the inline function calls in an object or a lambda, as in `onDispose { scope.launch { … } }`: build error | 88; controls 88b | build error | **build error** | **build error** | not run |
 | 100 | A public field of a generic .NET class whose type argument is a function type (`Holder<(Int) -> Int>().Name`): right result, but IL that ILVerify rejects | 100 | works | **broken, regression** | **broken, regression** | unchanged |
-| 101 | An object of a class that implements a function type, as a key or value in a class derived from a .NET dictionary: exception or not found. Under NativeAOT five of the six stay broken with tmyt/dotkt#2652 | 101 (`aot.sh` for NativeAOT) | broken | **broken** | **broken** | unchanged |
+| 101 | A function object used as a key or value in a subclass of a .NET dictionary can throw on assignment or go missing on lookup | 101 (`aot.sh` for NativeAOT) | broken | **broken** | **broken** | unchanged |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** | unchanged |
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
@@ -441,11 +441,12 @@ main 995a52260; build 6 gives the same. The regressions 80 and 82 start with 0.9
     class with the exact one. The program runs correctly, so the repro looks at its own field references. With `String` as the type argument they are right. *Workaround:* none needed; a method or
     property of the .NET class is right. *Code (from reading it):* ilemit takes the class from `OwnerType` of the field access, so bir2cir probably leaves it unerased. Found by the review test of
     tmyt/dotkt#2652, whose gate runs ILVerify.
-101. `ArgumentException: The value "Successor" is not of type "System.Func`2[System.Object,System.Object]"` on a write, `null` and `false` on a read. A lambda is right. `Dictionary` and the others themselves
-    are bug 45. With the review state of tmyt/dotkt#2652 (7001c78e7, before main was merged in) all 11 checks pass on ordinary .NET. Under NativeAOT only the class derived from `Dictionary` does; those derived from `OrderedDictionary`,
-    `ConcurrentDictionary`, `SortedDictionary`, `SortedList` and `ReadOnlyDictionary` fail as on main, because the runtime can't name the inherited method without its metadata. Keeping that metadata for
-    all six fixes it too, but adds about 100 KB to every NativeAOT program that uses a map. *Workaround:* `val f: (Int) -> Int = key`, then `Add(f, 7)` of the .NET class, or a lambda.
-    *Code:* `rawMapImplementation` in `libraries/stdlib/clr/kotlin/collections/ClrNativeMapAccess.kt` of that pull request.
+101. Writes throw `ArgumentException` and lookups return `null` or `false`. A lambda works. Ordinary .NET dictionaries are bug 45.
+    All 11 checks for subclasses fail on main 995a52260 and still fail with the revision of tmyt/dotkt#2652 at 0ea59b1da, including under NativeAOT.
+    A subclass can implement any raw `IDictionary` operation over separate storage. Binding the method to a delegate to identify inherited slots
+    gave different results on .NET 10, .NET 11 and NativeAOT. The fix therefore converts only for exact types. Frozen dictionaries also use subclasses.
+    *Workaround* Use `val f: (Int) -> Int = key`, then `Add(f, 7)` on the .NET class, or use a lambda.
+    *Code* See `forwardsToMapSlots` in `libraries/stdlib/clr/kotlin/collections/ClrNativeMapAccess.kt` at 0ea59b1da.
 
 100 and 101 were found while fixing tmyt/dotkt#2652. "main" means upstream main 995a52260, NativeAOT was run with .NET 10 on macOS arm64.
 
