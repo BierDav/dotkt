@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build and run one repro against one DotKt SDK, and write a one-line verdict.
 #   tests/retest/run.sh <repro> [sdk-version]      (default 0.9.41)
-# Environment: DOTKTX_COROUTINES_VERSION, RETEST_OUT, DOTKT_LOCAL_FEED: a directory with DotKt.* packages. When it has DotKtX.*
+# Environment: DOTKTX_COROUTINES_VERSION, RETEST_OUT, RETEST_PACKAGES, DOTKT_LOCAL_FEED: a directory with DotKt.* packages. When it has DotKtX.*
 # packages too, they replace the published ones.
 # Exit 0: every check passed (the bug is gone). Exit 1: BROKEN (build error or failed check), or BLOCKED (a published
 # DotKtX package is not readable by this SDK, so the repro never got to its own code).
@@ -25,8 +25,8 @@ cp -R "$here/$repro/." "$out/src/"; cp "$here/Directory.Build.props" "$out/src/"
 
 versions=(); local_source=''; local_map=''; dotkt_pattern='<package pattern="DotKt.*" />'
 if [[ -n "${DOTKT_LOCAL_FEED:-}" ]]; then
-	# The packed SDK reuses a released version number: keep it out of the shared package cache.
-	export NUGET_PACKAGES="${NUGET_PACKAGES:-$out/../packages}"
+	# The packed SDK reuses a released version number: keep it out of every shared package cache, also out of one that the caller names.
+	export NUGET_PACKAGES="${RETEST_PACKAGES:-$out/../packages}"
 	local_source="<add key=\"local\" value=\"$DOTKT_LOCAL_FEED\" />"
 	dotkt_pattern=''; local_map='<package pattern="DotKt.*" />'
 	# An exact name wins over the pattern DotKtX.*, so a package that the feed does not have still comes from the published feed.
