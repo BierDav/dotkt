@@ -113,6 +113,7 @@ The last column compares the published beta with 0.9.41, see [below](#0942-beta1
 | 86 | An object expression in a property of a generic class, whose superclass argument is an `if` over the class's constructor parameter: build error | 86 | build error | **build error** | **build error** | not run |
 | 87 | `c is Int && c < 14` with `c: Comparable<*>`, also the element type of `listOf(1, "a")`: the comparison is always false | 87 | broken | **broken** | **broken** | not run |
 | 88 | A suspend lambda written in the argument of a `crossinline` parameter that the inline function calls in an object or a lambda, as in `onDispose { scope.launch { … } }`: build error | 88; controls 88b | build error | **build error** | **build error** | not run |
+| 89 | A bound function reference (`door::open`) written in the argument of a `crossinline` parameter that the inline function calls in an object, as in `onDispose { entry?.let(states::detach) }`: build error | 89; controls 89b | build error | **build error** | **build error** | not run |
 | 100 | A public field of a generic .NET class whose type argument is a function type (`Holder<(Int) -> Int>().Name`): right result, but IL that ILVerify rejects | 100 | works | **broken, regression** | **broken, regression** | unchanged |
 | 101 | A function object used as a key or value in a subclass of a .NET dictionary can throw on assignment or go missing on lookup | 101 (`aot.sh` for NativeAOT) | broken | **broken** | **broken** | unchanged |
 | 102 | A function object passed directly to a `T` parameter, constructor or property of a generic .NET class (`Box<(Int) -> Int>().Method(key)`): the class gets the object where it expects a delegate, without an error at the call | 102 | partly: the property works | **broken** | **broken** | unchanged |
@@ -438,6 +439,9 @@ main 995a52260; build 6 gives the same. The regressions 80 and 82 start with 0.9
 88. `inline splice: cannot splice MainKt.handle: lambda param … in a non-invoke position could not be materialized [reason=MC:unmaterializable-nested]`. A plain lambda in the same place builds,
     and so does a suspend lambda when the inline function calls the parameter directly. *Workaround:* make the suspend lambda before the call, or start it in a function of its own.
     *Code:* `HasUnmaterializableNested` in `InlineExpansion.Captures.cs` gives up on every suspend lambda in the argument. Found in the reorderable library, which Metrolist uses.
+89. `inline splice: cannot splice MainKt.later: lambda param … in a non-invoke position could not be materialized [reason=MC:stray-local]`, inside another closure
+    `[reason=MC:this-outside-synthclass]`. A lambda, a reference made before the call and a reference to a property build, and so does an inline function that calls the
+    parameter itself. *Workaround:* a lambda, `entry?.let { states.detach(it) }`. Found in Metrolist's `MobileApp.kt`. "main" is 995a52260, also with the ten fixes. No issue has it.
 100. `StackUnexpected: found Holder<Func<object, object>>, expected Holder<Func<int, int>>`, for reads and writes. The object is created with the erased function type, but the field is referenced in the
     class with the exact one. The program runs correctly, so the repro looks at its own field references. With `String` as the type argument they are right. *Workaround:* none needed; a method or
     property of the .NET class is right. *Code (from reading it):* ilemit takes the class from `OwnerType` of the field access, so bir2cir probably leaves it unerased. Found by the review test of
