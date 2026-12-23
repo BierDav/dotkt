@@ -103,6 +103,15 @@ The last column compares the published beta with 0.9.41, see [below](#0942-beta1
 | 76 | `remove` with an element that the collection cannot contain, also an own `Map.Entry` in a copy of `map.entries`: an exception instead of false | 76 | broken | **broken** | **broken** | unchanged |
 | 77 | A `var` that is assigned twice and read in a local function, with an object that was created for another type argument (a shared empty collection): `InvalidCastException` | 77 | broken | **broken** | **broken** | unchanged |
 | 78 | An inline function discards a lambda result of type `Any?` and one arm of the final `if` calls a function returning `Unit` | 78 | broken | **broken** | **broken** | unchanged |
+| 79 | `Array(n) { suspendCall() }` in a suspend function: build error | 79 | build error | **build error** | **build error** | not run |
+| 80 | `class S<T> : AbstractList<T?>()`, a list of nullable elements in a class of its own: build error | 80 | works | **build error, regression** | **build error, regression** | not run |
+| 81 | `object : Driver by driver` for an interface whose property carries `@get:JvmName`: build error | 81 | build error | **build error** | **build error** | not run |
+| 82 | `ArrayList<ArrayList<Event<T>>>` as a type in a generic class: build error | 82 | works | **build error, regression** | **build error, regression** | not run |
+| 83 | `list.remove(::receive)` after `list.add(::receive)`: two references to the same method of the same object are not equal, so nothing is removed | 83 | broken | **broken** | **broken** | not run |
+| 84 | `flow.mapNotNull { it.second }` in the initializer of a generic class whose flow holds `T?`: build error | 84 | build error | **build error** | **build error** | not run |
+| 85 | `qualifiedName` of a nested class, asked of a `KClass` in a variable: `Outer+Inner`, not `Outer.Inner` | 85 | broken | **broken** | **broken** | not run |
+| 86 | An object expression in a property of a generic class, whose superclass argument is an `if` over the class's constructor parameter: build error | 86 | build error | **build error** | **build error** | not run |
+| 87 | `c is Int && c < 14` with `c: Comparable<*>`, also the element type of `listOf(1, "a")`: the comparison is always false | 87 | broken | **broken** | **broken** | not run |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** | unchanged |
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
@@ -137,18 +146,21 @@ Ordered by how likely ordinary Kotlin code is to hit them **without an error**. 
 | 8 | 27 | any `try { suspendCall() } finally { … }` with threads | `finally` runs twice (13 of 180,000 runs) or is skipped (seen only when forced) |
 | 9 | 1 | `x >= 4 * y` with an `Int` on the left of a wider number | comparisons throw; before a suspend call in an argument list the value is cut silently |
 | 10 | 74 | `if (e is IndexOutOfBoundsException)`, `when (e) { is … }` | the branch is not taken |
-| 11 | 34, 34b | `if (state === State.Loading)` with `state: State?`, `map[key] === State.Loading`; `AtomicReference(State.Loading).update { … }` | always false; between two nullable enums always true; `update` never returns |
-| 12 | 75 | `for (x in list) list.add(…)`, a list that two threads use | the loop skips elements or never ends |
-| 13 | 37 | a local `fun add(x: T) { count++ }` in a suspend function, called as `add(fetch())` | the write is lost |
-| 14 | 53 | `when (x) { is IntArray -> …; is Array<*> -> … }` with an `Array<Level>` in `x` | takes the first branch and shows `[0, 1]` instead of `[A, B]` |
-| 15 | 71 | `settings[key] = value` in a reified function called with `Int?` | the type is not recognised |
-| 16 | 3 | an extension property on `CharSequence` | garbage or a crash |
+| 11 | 83 | `source.addListener(::onChange)`, later `source.removeListener(::onChange)` | the listener stays, is called on and keeps its object alive |
+| 12 | 34, 34b | `if (state === State.Loading)` with `state: State?`, `map[key] === State.Loading`; `AtomicReference(State.Loading).update { … }` | always false; between two nullable enums always true; `update` never returns |
+| 13 | 75 | `for (x in list) list.add(…)`, a list that two threads use | the loop skips elements or never ends |
+| 14 | 37 | a local `fun add(x: T) { count++ }` in a suspend function, called as `add(fetch())` | the write is lost |
+| 15 | 53 | `when (x) { is IntArray -> …; is Array<*> -> … }` with an `Array<Level>` in `x` | takes the first branch and shows `[0, 1]` instead of `[A, B]` |
+| 16 | 71 | `settings[key] = value` in a reified function called with `Int?` | the type is not recognised |
+| 17 | 87 | `if (x is Int && x < 10)` over a list of numbers and texts | the branch is not taken |
+| 18 | 85 | a class name as a key or in a log: `value::class.qualifiedName` | another text for nested classes, so a stored key doesn't match the other platforms' |
+| 19 | 3 | an extension property on `CharSequence` | garbage or a crash |
 
 These stop with an exception at run time: 68 (null in a range), 22b, 76, 77, 57 to 63, 54, 15 and 19 (value of a suspend lambda; 54 is by far the most common of them), 55 (function reference as a suspend
 function), 22 (object read in its own initializer), 16
 (`substring` as `CharSequence`), 17 and 17c (function value, or `@Composable`
 lambda, as `fun interface`), 2 (generic override), 4 (`::f.name`), 29 (`as? SomeEnum`), 30 (serializer of a class with a
-bounded type parameter), 31, 32, 40, 9c, 23, 18 (x64 only). 35 ends the process. These stop the build: 67, 69, 73, 28b, 56, 25, 21, 39, 14, 9a, 9b, 20, 38, 6, 5. 28b is by far the most common of them.
+bounded type parameter), 31, 32, 40, 9c, 23, 18 (x64 only). 35 ends the process. These stop the build: 67, 69, 73, 79 to 82, 84, 86, 28b, 56, 25, 21, 39, 14, 9a, 9b, 20, 38, 6, 5. 28b is by far the most common of them.
 
 33 and 33b are silent, but ordinary code is unlikely to hit them: `suspendCoroutine` and `suspendCancellableCoroutine` are safe.
 
@@ -401,6 +413,21 @@ the next builds. The same for 42 with an early exit in a suspend function; the o
 22b and 67 to 78 come from quackjs, innertubex, multiplatform-settings, kotlinx.collections.immutable and glyphmind (`clr/` on `clr/dotkt` of BierDav/Metrolist). Every program passes on the JVM
 (Kotlin 2.5.0). The column "main" means upstream main 228634090 with the ten fixes (51685f0b2) for them; build 6 and main 995a52260 give the same.
 The regressions 68, 70 and 73 start with 0.9.38.
+
+79. `bir2cir: Unconsumed lowering fact on BirCallStatic`. *Workaround:* `List(n) { … }.toTypedArray()` or a loop. *Code:* not looked for.
+80. `external base MethodImpl 'kotlin.collections.AbstractList`2.get' disagrees with its selected CLR name 'get_Item'`. `AbstractList<T>` is right. *Workaround:* a class in between,
+    `B<E> : AbstractList<E>()` and `S<T> : B<T?>()`. *Code:* not looked for.
+81. `@ClrName on 'dotkt$obj1.hasPool' cannot be applied independently because the declaration has no independent physical-name allocation`. *Workaround:* leave the annotation out;
+    it only matters on the JVM. *Code:* not looked for.
+82. `Alias 'kotlin.collections.ArrayList' application has 1 physical arguments; its declaration frame requires 3`. *Workaround:* `MutableList<MutableList<Event<T>>>`. *Code:* not looked for.
+83. Silent. A reference that is kept in a `val` is equal to itself. *Workaround:* `private val callback: () -> Unit = ::receive`, and pass that both times. *Code:* not looked for.
+84. `Source generic index 3 does not belong to frame of arity 2`. Also `map`. *Workaround:* `flow { source.collect { … } }`. *Code:* not looked for.
+85. Silent. The literal `Outer.Inner::class.qualifiedName` and `simpleName` are right. *Workaround:* `.replace('+', '.')`. *Code:* not looked for.
+86. `ilemit: unscoped CIR type 'dotkt$obj1' names no TypeDef of 'app'`. *Workaround:* a named inner class. *Code:* not looked for.
+87. Silent. `==` and a value of type `Any` are right. *Workaround:* `(c as Int) < 14` after the check, or a value of type `Any`. *Code:* not looked for.
+
+79 to 87 come from Room 3, androidx.paging and Quay's database (`clr/room` of BierDav/dotktx.compose). Every program passes on the JVM (Kotlin 2.5.0). The column "main" means upstream
+main 995a52260; build 6 gives the same. The regressions 80 and 82 start with 0.9.38.
 
 66 fails in build 6 too. 57 to 61 and 63 are the same on main at a14aa08d and in build 6; so is 62b on main and 62 in build 6. 61, 64 and 65 are the same on
 main at ad8e25344 (0.9.42-beta1) and in build 6. In 60b, 0.9.37 is right.
