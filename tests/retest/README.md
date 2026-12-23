@@ -120,6 +120,7 @@ The last column compares the published beta with 0.9.41, see [below](#0942-beta1
 | 93 | The argument of a `crossinline` parameter reads a member that returns `T` of a generic class from another assembly, as in `onDispose { state.value }`: build error | 93; controls 93b | build error | **build error** | **build error** | not run |
 | 94 | A suspend lambda with two or more unused parameters of different types, `combine(songs, account, count) { _, _, _ -> … }`: no error at build time, `InvalidCastException` when it is called | 94; controls 94b | broken | **broken** | **broken** | not run |
 | 95 | A reference to a property or function of a private nested class, passed to a function: `hits.map(Hit::url)`: no error at build time, `TypeAccessException` when it is called; relative of 9c | 95; controls 95b | broken | **broken** | **broken** | not run |
+| 96 | A default argument that uses an internal or private object, or an internal class, of its own library, called from another assembly: `class Greeter(val greet: (String) -> String = Defaults.greet)`, `Greeter()`: no error at build time, `FieldAccessException` or `MethodAccessException` at the call; 96b: a reference to an internal function as the default: build error; relative of 6 | 96, 96b; controls 96c | broken | **broken** | **broken** | not run |
 | 100 | A public field of a generic .NET class whose type argument is a function type (`Holder<(Int) -> Int>().Name`): right result, but IL that ILVerify rejects | 100 | works | **broken, regression** | **broken, regression** | unchanged |
 | 101 | A function object used as a key or value in a subclass of a .NET dictionary can throw on assignment or go missing on lookup | 101 (`aot.sh` for NativeAOT) | broken | **broken** | **broken** | unchanged |
 | 102 | A function object passed directly to a `T` parameter, constructor or property of a generic .NET class (`Box<(Int) -> Int>().Method(key)`): the class gets the object where it expects a delegate, without an error at the call | 102 | partly: the property works | **broken** | **broken** | unchanged |
@@ -168,10 +169,11 @@ Ordered by how likely ordinary Kotlin code is to hit them **without an error**. 
 | 19 | 3 | an extension property on `CharSequence` | garbage or a crash |
 
 These stop with an exception at run time: 68 (null in a range), 22b, 76, 77, 101, 102 (often later, inside the .NET class), 57 to 63, 54, 15 and 19 (value of a suspend lambda; 54 is by far the most common of them), 55 (function reference as a suspend
-function), 22 (object read in its own initializer), 16
+function), 22 (object read in its own initializer), 94 (unused parameters of a suspend lambda), 95 (reference to a member of a private
+class), 96 (default argument with an internal object of a library), 16
 (`substring` as `CharSequence`), 17 and 17c (function value, or `@Composable`
 lambda, as `fun interface`), 2 (generic override), 4 (`::f.name`), 29 (`as? SomeEnum`), 30 (serializer of a class with a
-bounded type parameter), 31, 32, 40, 9c, 23, 18 (x64 only). 35 ends the process. These stop the build: 67, 69, 73, 79 to 82, 84, 86, 28b, 56, 25, 21, 39, 14, 9a, 9b, 20, 38, 6, 5. 28b is by far the most common of them.
+bounded type parameter), 31, 32, 40, 9c, 23, 18 (x64 only). 35 ends the process. These stop the build: 67, 69, 73, 79 to 82, 84, 86, 88 to 93, 96b, 28b, 56, 25, 21, 39, 14, 9a, 9b, 20, 38, 6, 5. 28b is by far the most common of them.
 
 100 only matters to ILVerify. 33 and 33b are silent, but ordinary code is unlikely to hit them: `suspendCoroutine` and `suspendCancellableCoroutine` are safe.
 
@@ -474,6 +476,12 @@ main 995a52260; build 6 gives the same. The regressions 80 and 82 start with 0.9
 95. `Attempt by method 'dotkt$MainKt$PropertyFunctionAdapter0.invoke(System.Object)' to access type 'Search+Hit' failed`: the adapter is a class of the file, outside `Search`. A lambda, a bound reference,
     `Hit::url.get(hit)`, an internal class and a private class of the file are right. *Workaround:* a lambda. ILVerify names the places: `Type is not visible`. Found that way in Metrolist's
     `MusicVideoLyricsRetimer.kt`. "main" as for 89.
+96. `Attempt by method 'MainKt.main()' to access field 'lib.Defaults.INSTANCE' failed`: the default is evaluated in the calling assembly, and the library's internal types are not visible there. An internal
+    function, an internal top-level value and a lambda that calls one are right as defaults (0.9.37 stopped at the top-level value), and so is every call inside the library. With Compose, every default
+    `content: @Composable () -> Unit = { … }` of a class or an ordinary function is such an object (`ComposableSingletons$…`); composable functions evaluate their defaults themselves and are right. 96b:
+    `ilemit: MainKt.__dflt$lambda$5 [callStatic]: … no member of the target reference set matches lib!…::shout`. *Workaround in the library:* let an internal function return the value,
+    `= defaultGreet()`; for the caller: pass the argument. *Code (not examined):* `DefaultArgSplice.cs` in bir2cir. tmyt/dotkt#819 (closed) was the same for protected fields. Found with Metrolist's
+    `SharedSettingsHost`. "main" as for 89.
 100. `StackUnexpected: found Holder<Func<object, object>>, expected Holder<Func<int, int>>`, for reads and writes. The object is created with the erased function type, but the field is referenced in the
     class with the exact one. The program runs correctly, so the repro looks at its own field references. With `String` as the type argument they are right. *Workaround:* none needed; a method or
     property of the .NET class is right. *Code (from reading it):* ilemit takes the class from `OwnerType` of the field access, so bir2cir probably leaves it unerased. Found by the review test of
