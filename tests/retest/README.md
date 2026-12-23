@@ -368,6 +368,16 @@ kotlinx-datetime no longer has to leave out its `ComparableTimeMark` class. The 
   01b5c1c) build, every type loads and every method compiles; 23 of 24 test steps pass. `navigation3-smoke` stops in `entry<Home> { … }`:
   `ComposableLambdaImpl cannot be converted to Func`4` in `starProjectionConstruct`, which is 45 (tmyt/dotkt#2636).
 
+**The ten fixes** (tmyt/dotkt#2646 to #2655 together, branch `integration/0.9.42-beta1-ten`, e8e603284) against the beta, Linux x64, every entry:
+https://github.com/BierDav/dotkt/actions/runs/51263055898. Fixed: 01a, 01c, 01d, 07, 15, 19, 24, 24b, 25, 26, 27, 28, 28b, 42, 45, 46, 47, 48, 51 (every shape) and 54;
+partly 36 (1 of 4 checks still fails) and 50 (4 of 15). Everything else that ran is unchanged.
+
+- Seven entries do not build there, and that says nothing about the fixes. DotKtX.Coroutines 0.9.20-beta1 is built with the unmodified standard
+  library: 33c and 62 stop with `referenced frontend declaration identity '…' has no trusted physical binding`, 61b with
+  `Physical declaration identity '…' selects 0 runtime declarations`. 17c, 26b, 30 and 34c have no Compose or serialization package.
+  Libraries have to be rebuilt with the ten.
+- The two `real /` jobs of that run failed because they got `run:…` as SDK version. They are skipped for such packages now.
+
 **Patched build 6** (0.9.42-bierdav.6) against 0.9.41, Linux x64: nothing is worse. Fixed besides what build 5 fixes: 45, 25, 51
 with every shape (51a–51l) and one check of 50 (a variable assigned in a local function). The regressions of build 5 are gone: 41,
 42 (also right where 0.9.41 is not) and the copy of a `Queue`. 45b fails as on 0.9.41, which is intended. Still broken: 2 to 6, 9,

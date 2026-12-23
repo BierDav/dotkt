@@ -89,7 +89,7 @@ jobs:
   real:
     name: real / ${{ matrix.code }}
     # Only for a released version: the scripts take the packages from the published feed.
-    if: ${{ !inputs.only && startsWith(inputs.packages, '0.') }}
+    if: ${{ !inputs.only && startsWith(inputs.packages, '0.') && !contains(inputs.packages, 'run:') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
