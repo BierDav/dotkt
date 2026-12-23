@@ -1,0 +1,1 @@
+<Project Sdk="DotKt.Sdk"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup><ItemGroup><ProjectReference Include="../lib/lib.ktproj" /></ItemGroup></Project>

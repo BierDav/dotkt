@@ -1,0 +1,44 @@
+# Generated programs of three fixes with the packages of two verify runs: plain main, and all nine fixes on it.
+name: batteries
+permissions: { contents: read, actions: read }
+on:
+  push: { branches: [ probe/upstream-batteries ] }
+env:
+  BASE_RUN: '51225726001'
+  FIXED_RUN: '51226439659'
+jobs:
+  program:
+    name: ${{ matrix.program }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        program: [ function-values, conditional-0, conditional-1, conditional-2, conditional-3, suspend-11, suspend-12, suspend-13, suspend-14, suspend-15 ]
+    env:
+      PROGRAM: ${{ matrix.program }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/download-artifact@v4
+        with: { name: ci-nuget-feed, path: feeds/base, run-id: '${{ env.BASE_RUN }}', github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { name: ci-nuget-feed, path: feeds/fixed, run-id: '${{ env.FIXED_RUN }}', github-token: '${{ github.token }}' }
+      - name: Reference results on Kotlin/JVM
+        if: startsWith(matrix.program, 'suspend')
+        run: |
+          mkdir -p batteries/work; kotlinc -version
+          kotlinc "batteries/$PROGRAM/jvm.kt" -include-runtime -d "$RUNNER_TEMP/jvm.jar" 2> "$RUNNER_TEMP/k.log" || { grep error "$RUNNER_TEMP/k.log" | head; exit 1; }
+          rm "batteries/$PROGRAM/jvm.kt"; java -jar "$RUNNER_TEMP/jvm.jar" > "batteries/work/$PROGRAM-jvm.txt"
+      - name: Both compilers
+        run: |
+          batteries/run.sh "$PROGRAM" feeds/base base & a=$!; batteries/run.sh "$PROGRAM" feeds/fixed fixed & b=$!
+          wait $a || echo "base failed"; wait $b
+      - run: python3 batteries/compare.py "$PROGRAM" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'battery-${{ matrix.program }}', path: 'batteries/work/**/*.txt' }
