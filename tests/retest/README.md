@@ -112,6 +112,7 @@ The last column compares the published beta with 0.9.41, see [below](#0942-beta1
 | 85 | `qualifiedName` of a nested class, asked of a `KClass` in a variable: `Outer+Inner`, not `Outer.Inner` | 85 | broken | **broken** | **broken** | not run |
 | 86 | An object expression in a property of a generic class, whose superclass argument is an `if` over the class's constructor parameter: build error | 86 | build error | **build error** | **build error** | not run |
 | 87 | `c is Int && c < 14` with `c: Comparable<*>`, also the element type of `listOf(1, "a")`: the comparison is always false | 87 | broken | **broken** | **broken** | not run |
+| 88 | A suspend lambda written in the argument of a `crossinline` parameter that the inline function calls in an object or a lambda, as in `onDispose { scope.launch { … } }`: build error | 88; controls 88b | build error | **build error** | **build error** | not run |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** | unchanged |
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
@@ -412,6 +413,7 @@ the next builds. The same for 42 with an early exit in a suspend function; the o
 
 22b and 67 to 78 come from quackjs, innertubex, multiplatform-settings, kotlinx.collections.immutable and glyphmind (`clr/` on `clr/dotkt` of BierDav/Metrolist). Every program passes on the JVM
 (Kotlin 2.5.0). The column "main" means upstream main 228634090 with the ten fixes (51685f0b2) for them; build 6 and main 995a52260 give the same.
+88 comes from there too; its column "main" means 995a52260.
 The regressions 68, 70 and 73 start with 0.9.38.
 
 79. `bir2cir: Unconsumed lowering fact on BirCallStatic`. *Workaround:* `List(n) { … }.toTypedArray()` or a loop. *Code:* not looked for.
@@ -428,6 +430,10 @@ The regressions 68, 70 and 73 start with 0.9.38.
 
 79 to 87 come from Room 3, androidx.paging and Quay's database (`clr/room` of BierDav/dotktx.compose). Every program passes on the JVM (Kotlin 2.5.0). The column "main" means upstream
 main 995a52260; build 6 gives the same. The regressions 80 and 82 start with 0.9.38.
+
+88. `inline splice: cannot splice MainKt.handle: lambda param … in a non-invoke position could not be materialized [reason=MC:unmaterializable-nested]`. A plain lambda in the same place builds,
+    and so does a suspend lambda when the inline function calls the parameter directly. *Workaround:* make the suspend lambda before the call, or start it in a function of its own.
+    *Code:* `HasUnmaterializableNested` in `InlineExpansion.Captures.cs` gives up on every suspend lambda in the argument. Found in the reorderable library, which Metrolist uses.
 
 66 fails in build 6 too. 57 to 61 and 63 are the same on main at a14aa08d and in build 6; so is 62b on main and 62 in build 6. 61, 64 and 65 are the same on
 main at ad8e25344 (0.9.42-beta1) and in build 6. In 60b, 0.9.37 is right.
