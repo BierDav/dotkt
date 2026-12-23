@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [ { side: base, run: '51264724480' }, { side: fixed, run: '51283964979' } ]
+        include: [ { side: base, run: '51284614720' }, { side: fixed, run: '51300448146' } ]
     steps:
       - uses: actions/checkout@v4
         with: { ref: clr/retest-0.9.41 }
@@ -52,6 +52,34 @@ jobs:
         run: |
           rm -f feed/source-commit.txt
           for e in $(grep -l DotKtX tests/retest/[0-9]*/app/*.ktproj | cut -d/ -f3 | sort -u); do DOTKT_LOCAL_FEED=$PWD/feed tests/retest/run.sh "$e" 0.9.42-beta1 | cut -f1,3- | sed 's/^/ENTRY /' || true; done
+      - name: Function objects in Kotlin and Compose maps
+        shell: bash
+        run: |
+          mkdir -p tests/retest/kotlin-maps/app
+          cat > tests/retest/kotlin-maps/app/app.ktproj <<'XML'
+          <Project Sdk="DotKt.Sdk">
+            <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+            <ItemGroup><PackageReference Include="DotKtX.AndroidX.Compose.Runtime" Version="$(DotKtXComposeVersion)" /></ItemGroup>
+          </Project>
+          XML
+          cat > tests/retest/kotlin-maps/app/Main.kt <<'KT'
+          import androidx.compose.runtime.mutableStateMapOf
+          typealias F = (Int) -> Int
+          class Successor : (Int) -> Int { override fun invoke(p1: Int) = p1 + 1 }
+          fun probe(name: String, map: MutableMap<F, F>) = check(name, true) {
+              val key = Successor()
+              map[key] = key
+              map.containsKey(key) && map[key]!!(1) == 2 && map.size == 1 && map.remove(key)!!(1) == 2 && map.isEmpty()
+          }
+          fun main() {
+              probe("mutableMapOf", mutableMapOf())
+              probe("HashMap", HashMap())
+              probe("LinkedHashMap", LinkedHashMap())
+              probe("mutableStateMapOf", mutableStateMapOf())
+              finish()
+          }
+          KT
+          DOTKT_LOCAL_FEED=$PWD/feed tests/retest/run.sh kotlin-maps 0.9.42-beta1
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'libraries-${{ matrix.side }}', path: 'build/retest/**/*.log' }
