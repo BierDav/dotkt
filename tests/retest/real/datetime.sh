@@ -11,7 +11,7 @@ ser="$work/clr/artifacts/kotlinx.serialization"
 sed -i.bak -E "s/(\"DotKt\.Sdk(\.Mpp)?\": )\"[^\"]*\"/\1\"$sdk\"/" "$work/clr/global.json" "$ser/clr/global.json"
 # 0.9.41 cannot compile a ComparableTimeMark subclass (repro 14). Take the deprecated asTimeSource() out to get further.
 clock="$work/core/common/src/Clock.kt"
-if [[ "$sdk" != 0.9.37 && -z "${KEEP_CLOCK:-}" ]] && grep -q 'class InstantTimeMark' "$clock"; then
+if [[ "$sdk" != 0.9.37 && "$sdk" != 0.9.42-* && -z "${KEEP_CLOCK:-}" ]] && grep -q 'class InstantTimeMark' "$clock"; then
 	n="$(grep -n '@Deprecated("This function is deprecated because Clock.System.asTimeSource' "$clock" | cut -d: -f1)"
 	m="$(awk -v n="$n" 'NR<n && /^\/\*\*/{m=NR} END{print m}' "$clock")"
 	e="$(awk -v n="$n" 'NR>n && /^private class InstantTimeMark/{c=1} c && /^}/{print NR; exit}' "$clock")"
