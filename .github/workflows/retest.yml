@@ -8,7 +8,7 @@ permissions:
 on:
   push:
     branches: [ clr/retest-0.9.41 ]
-    paths-ignore: [ 'tests/retest/aot-collections/**', '.github/workflows/retest-aot-collections.yml', '.github/workflows/retest-packages.yml', 'tests/retest/README.md' ]
+    paths-ignore: [ 'tests/retest/aot-collections/**', '.github/workflows/retest-aot-collections.yml', '.github/workflows/retest-packages.yml', '.github/workflows/retest-libraries.yml', 'tests/retest/README.md' ]
   workflow_dispatch:
     inputs:
       sdk:
