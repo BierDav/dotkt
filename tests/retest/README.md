@@ -390,6 +390,9 @@ the next builds. The same for 42 with an early exit in a suspend function; the o
     `removeAll { it == x }`. *Code:* thrown in `starProjectionInvoke`, which passes the element on without checking its type.
 77. A lambda, a `val`, a field and a parameter are right. *Workaround:* a lambda in place of the local function. *Code (confirmed in the CIR):* the local function gets the
     variable by reference as `Box<String>`, so its value is cast to that type; elsewhere it is `Box$star`.
+    The [review build of #2651](https://github.com/BierDav/dotkt/actions/runs/51281551438) (ea0a9acfd) still fails the first check. Its CIR
+    casts the initializer to `Box<String>` before the call. The caller reassigns the local after the call and the local function only reads it.
+    Both controls pass, including the `val` whose type stays `Box$star`.
 78. `System.InvalidProgramException` before the branch runs. ILVerify reports `StackUnderflow`. The JVM executes `touch()` once.
     *Workaround:* store the lambda result in a local variable, or end the lambda with `Unit`. A call without the conditional also works.
     Related to tmyt/dotkt#701, which passes a Unit result directly to another function. Here the inline function discards the result.
