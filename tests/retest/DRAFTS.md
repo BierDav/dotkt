@@ -1,7 +1,7 @@
 # Drafts for bugs without an upstream issue
 
 Nothing here is posted. Every program was run as it is written here, with `drafts.py` in this folder, on 0.9.37, 0.9.41, 0.9.42-beta1 and on tmyt/dotkt
-main at 8cdcff085 (2026-12-23, packed from source), and on the JVM (Kotlin 2.5.0) where it needs nothing of .NET. "All" under Versions means these four.
+main at 7cfd0022a (2026-12-23, packed from source), and on the JVM (Kotlin 2.5.0) where it needs nothing of .NET. "All" under Versions means these four.
 macOS arm64. Each program is a console project with `<Project Sdk="DotKt.Sdk/…">` and `net10.0`. `// lib/…` starts a file of a second Kotlin project that it references, `// net/…` a file of a C# project.
 "Table" is the number in [README.md](README.md), which has more cases and what is known about the cause.
 
@@ -35,7 +35,7 @@ macOS arm64. Each program is a console project with `<Project Sdk="DotKt.Sdk/…
 | 26 | The argument of a `crossinline` parameter reads a `T` of a generic class from another assembly: "unresolved CIR type generic parameter" | build error |  | 93, probably also 9b |
 | 27 | `flow.map { }` in a generic class, on a flow of `T?`, doesn't build | build error |  | 84 |
 | 28 | A call of an overloaded generic function with a `vararg`, from another assembly, doesn't build | build error | yes | 91 |
-| 29 | A local function with a default argument, used in a lambda or as a reference: "undeclared local" | build error |  | 92 and 92c |
+| 29 | A reference to a local function that has a default argument: "undeclared local" | build error |  | 92c |
 | 30 | A lambda in a `catch` block reads the exception, and the block makes a suspend call: "undeclared local" | build error |  | 64 |
 | 31 | A class narrows a property that its base class, in another assembly, only inherits from an interface: "do not form one unique CLR Property shape" | build error |  | 69 |
 | 32 | `remove` on an own interface that extends `MutableSet` doesn't build | build error | since 0.9.38 | 73 |
@@ -47,10 +47,8 @@ macOS arm64. Each program is a console project with `<Project Sdk="DotKt.Sdk/…
 | 38 | `buffer[0] += 2` on a `stackBuffer` stops kotc | build error |  | 52 |
 | 39 | Multiplatform: a member that only the `actual` class declares is demanded from an `expect` subclass | build error |  | 5 |
 | 40 | `@get:JvmName` on a property of an interface stops the build | build error |  | 81 |
-| 41 | A public field of a generic .NET class is read through the wrong type when the type argument is a function | IL only | yes | 100 |
-| 42 | For #2659: an inlined lambda in the initializer of a companion calls a function of it | comment |  | 22b |
-| 43 | For #2675: a local function in a `for` loop doesn't build either | comment |  | 67 |
-| 44 | For #2660: a reference to an extension function as a suspend function doesn't build | comment |  | 55c |
+| 41 | A local function in a `for` loop doesn't build | build error |  | 67 |
+| 42 | A public field of a generic .NET class is read through the wrong type when the type argument is a function | IL only | yes | 100 |
 
 # Wrong result without an error
 
@@ -1012,28 +1010,9 @@ fun <T> keep(vararg keys: Int, value: T): T = value
 
 **Cause** (confirmed): the right function is already selected, and `TryDeclarationIdentityMethod` in `ReferenceMetadataIndex.cs` refuses it, because the call names the `vararg` as `System.Array`. Without this check the program builds and prints `made`.
 
-## 29. A local function with a default argument, used in a lambda or as a reference: "undeclared local"
+## 29. A reference to a local function that has a default argument: "undeclared local"
 
-Table 92 and 92c.
-
-```kotlin
-fun ask(answer: (String) -> String): String = answer("Ann")
-
-fun greet(greeting: String): String {
-    fun one(name: String, first: String = greeting) = "$first $name"
-    return ask { one(it) }
-}
-
-fun main() {
-    println(greet("hello"))
-}
-```
-
-**Expected:** `hello Ann`
-
-**Actual:** `bir2cir: MainKt.dotkt:lambda:0: sanity: 'local' references undeclared local 'greeting' (no matching var/param in scope)`
-
-The lambda doesn't get the value, because it doesn't read it itself. A reference to a local function that has a default argument and reads a value of the outer function fails in the same way:
+Table 92c.
 
 ```kotlin
 fun ask(answer: (String) -> String): String = answer("Ann")
@@ -1050,11 +1029,13 @@ fun main() {
 
 **Expected:** `hello Ann!`
 
-**Actual:** the same for `MainKt.dotkt:mref:0`
+**Actual:** `bir2cir: MainKt.dotkt:mref:0: sanity: 'local' references undeclared local 'greeting' (no matching var/param in scope)`
+
+The function has to read a value of the outer function. Up to 0.9.42-beta1, a lambda that leaves out an argument failed in the same way when the default value reads the outer function (`first: String = greeting`); #2698 solved that on main.
 
 **Versions:** all.
 
-**Workaround:** pass the argument, `ask { one(it, greeting) }`.
+**Workaround:** a lambda, `ask { one(it) }`.
 
 ## 30. A lambda in a `catch` block reads the exception, and the block makes a suspend call: "undeclared local"
 
@@ -1358,9 +1339,32 @@ The refusal is deliberate, but the annotation only matters on the JVM, and commo
 
 **Workaround:** leave the annotation out.
 
+## 41. A local function in a `for` loop doesn't build
+
+Table 67.
+
+```kotlin
+fun main() {
+    for (i in 0 until 3) {
+        fun twice(x: Int): Int { val y = x * 2; return y }
+        println(twice(i))
+    }
+}
+```
+
+**Expected:** `0`, `2`, `4`
+
+**Actual:** `bir2cir: Duplicate local function identity: local0`
+
+kotc emits the body of the loop twice. #2675 was the same for an `object` expression, and #2699, which solved that, doesn't change this. `while` and `repeat` build.
+
+**Versions:** all.
+
+**Workaround:** a lambda, or a function outside the loop.
+
 # Correct result, wrong IL
 
-## 41. A public field of a generic .NET class is read through the wrong type when the type argument is a function
+## 42. A public field of a generic .NET class is read through the wrong type when the type argument is a function
 
 Table 100. Regression: right on 0.9.37. Only a tool that checks IL notices.
 
@@ -1382,94 +1386,12 @@ public class Holder<T> { public readonly string Name = "held"; }
 
 **Workaround:** none needed.
 
-# Additions to open issues
-
-Same cause as an issue that is open, so a comment there is enough.
-
-## 42. For #2659: an inlined lambda in the initializer of a companion calls a function of it
-
-Table 22b. Nothing in the code names the companion, so it is hard to see that this is the same bug.
-
-```kotlin
-class Table {
-    companion object {
-        val base = "b"
-        val all = listOf("x", "y").map { entry(it) }
-        private fun entry(name: String): String = base + name
-    }
-}
-
-fun main() {
-    println(Table.all)
-}
-```
-
-**Expected:** `[bx, by]`
-
-**Actual:** `System.TypeInitializationException` with a `NullReferenceException` in `Table.$Companion.get_base()`
-
-A direct call, `val one = entry("x")`, is right.
-
-**Versions:** all.
-
-**Workaround:** a call per element, or `by lazy`.
-
-## 43. For #2675: a local function in a `for` loop doesn't build either
-
-Table 67.
-
-```kotlin
-fun main() {
-    for (i in 0 until 3) {
-        fun twice(x: Int): Int { val y = x * 2; return y }
-        println(twice(i))
-    }
-}
-```
-
-**Expected:** `0`, `2`, `4`
-
-**Actual:** `bir2cir: Duplicate local function identity: local0`
-
-Both come from kotc, which emits the body of the loop twice. `while` and `repeat` build.
-
-**Versions:** all.
-
-**Workaround:** a lambda, or a function outside the loop.
-
-## 44. For #2660: a reference to an extension function as a suspend function doesn't build
-
-Table 55c.
-
-```kotlin
-import kotlin.coroutines.*
-
-fun String.loud() = uppercase()
-
-suspend fun convert(value: String, action: suspend (String) -> String) = action(value)
-
-fun main() {
-    val block: suspend () -> Unit = { println(convert("ann", String::loud)) }
-    block.startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
-}
-```
-
-**Expected:** `ANN`
-
-**Actual:** `bir2cir: Delegate slot parameter count differs from its construction`
-
-A usual place is `flow.map(Name::loud)`. A reference to an ordinary function builds and throws, as #2660 says.
-
-**Versions:** all.
-
-**Workaround:** a lambda.
-
 # Not drafted
 
 | Table | Why |
 |---|---|
-| 1, 2, 3, 7, 8, 10, 12, 14, 15, 16, 19, 21, 24, 24b, 25, 26, 27, 28, 28b, 29, 33, 33b, 35, 37, 39, 41, 42, 46, 48, 49, 51, 54, 58, 60, 60b, 63 | right on main now. 25, 51, 35 and 42 never had an issue |
-| 17 to 17f, 18, 20, 22, 30, 43, 45, 47, 50, 55, 55b, 56, 59, 61, 66, AOT | open issues: #2657, #2669, #2677, #2659, #2670, #2676, #2636, #2635, #2635, #2660, #2660, #2678, #2667, #2668, #2675, #2671 |
+| 1, 2, 3, 7, 8, 10, 12, 14, 15, 16, 17 to 17f, 19, 20, 21, 22, 22b, 24, 24b, 25, 26, 27, 28, 28b, 29, 33, 33b, 35, 37, 39, 41, 42, 43, 46, 48, 49, 51, 54, 55, 55b, 55c, 58, 60, 60b, 63, 66, 92 | right on main now. 25, 51, 35 and 42 never had an issue |
+| 18, 30, 45, 47, 50, 56, 59, 61, AOT | open issues: #2669, #2670, #2636, #2635, #2635, #2678, #2667, #2668, #2671 |
 | 11 | `True` and `4` as text: by design |
 | 34, 34b, 34c | `===` on boxed enums is `false` for the same entry, so `compareAndSet` never succeeds. Silent, but in `docs/dotkt-semantics.md` (5a-bis) and planned in #1202 |
 | 53 | the enum part is right now. That a `UIntArray` is an `IntArray` is documented, #1241 |
