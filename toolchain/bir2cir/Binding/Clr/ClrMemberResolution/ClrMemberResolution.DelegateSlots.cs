@@ -122,6 +122,13 @@ static partial class ClrMemberResolution
         _ => type,
     };
 
+    [ThreadStatic] static string DelegateSite;
+    static void NameDelegateSite(BirGraphValue node) => DelegateSite = node switch {
+        BirNewClosure closure => $"closure {(closure.ClosureType.OrDefault() is { } type ? TypeNode.ToJson(type) : "?")}.{closure.Method.OrDefault()}",
+        BirNewDelegate direct => $"delegate {(direct.CalleeOwner.OrDefault() is { } owner ? TypeNode.ToJson(owner) : "?")}.{direct.Method.OrDefault()}",
+        _ => node.GetType().Name,
+    };
+
     static bool HasRepresentationSlotSeam(ReferenceMetadataIndex bindingReferences, IReadOnlyDictionary<string, string> localCarriers,
         TypeNode.Fn natural, TypeNode.Fn target)
     {
@@ -139,7 +146,13 @@ static partial class ClrMemberResolution
                 && localCarriers?.TryGetValue(exact.Name, out var local) == true && local == carrier.Name
                 || references?.IsReferenceExistentialCarrierOf(exact, carrier) == true);
         if (natural.DelegateParams.Length != target.DelegateParams.Length)
-            throw new InvalidOperationException("Delegate slot parameter count differs from its construction");
+        {
+            if (Environment.GetEnvironmentVariable("DOTKT_LIST_REFUSALS") == null)
+                throw new InvalidOperationException("Delegate slot parameter count differs from its construction");
+            // Diagnostic build: report the construction and its two shapes, then go on without an adapter.
+            Console.Error.WriteLine($"REFUSED delegate {DelegateSite}: natural {TypeNode.ToJson(natural)} target {TypeNode.ToJson(target)}");
+            return false;
+        }
         // Returns flow from the natural method to the destination delegate; parameters flow in reverse.
         // Exact->carrier reference covariance/contravariance is already delegate-compatible. Only the proven
         // carrier->exact direction needs the value adapter's checked conversion, never a byref conversion.

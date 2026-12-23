@@ -81,6 +81,7 @@ static partial class ClrMemberResolution
         }
         void Reconcile(BirGraphValue node, TypeNode.Fn natural, TypeNode.Fn target)
         {
+            NameDelegateSite(node);
             if (!NeedsSlotAdapter(refs, localCarriers, natural, target)) return;
             if (!node.HasDeclaredDelegateSlot) MarkDelegateSlot(node, target, refs, localTypes);
             if (node is BirNewDelegate direct) direct.FuncType = natural;

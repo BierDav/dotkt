@@ -57,6 +57,7 @@ static partial class ClrMemberResolution
         if (target == null || construction.Natural is not TypeNode.Fn natural) return value;
         var naturalDelegate = BirTypeLowering.SelectedDelegateCarrier(natural, refs);
         if (naturalDelegate == null) return value;
+        NameDelegateSite(value);
         // Metadata keeps declaration arrays; native-result publication belongs
         // to the runtime representation, just like the later value-flow pass.
         if (!metadataBuild && value.SourceClrBoundary && PhysicalFunctionShape(refs, target, includeNominal: true) is { } callback
