@@ -11,84 +11,86 @@ The whole table against another SDK, next to 0.9.41 (a version, a directory with
 
 The `retest` workflow runs every repro as its own job on released 0.9.41 (red = bug still there) and on upstream main
 (f8eb23398, packed from source). "0.9.37" is the control: a repro that passes there would not show the original bug.
+The last column compares the published beta with 0.9.41, see [below](#0942-beta1).
 
-| # | Bug | Repro | 0.9.37 | 0.9.41 | main |
-|---|---|---|---|---|---|
-| 1 | Arithmetic with a narrower left operand, compared directly (tmyt/dotkt#2631) | 01a, 01c, 01d | broken | **broken** | **broken** |
-| 2 | Covariant generic override (vectorize), see below for the trigger | 02e, 02g, 02h, 02f (across assemblies) | broken | **broken** | **broken** |
-| 3 | Extension property on `CharSequence` | 03a, 03b | build error | **broken, worse: garbage or crash** | **broken** |
-| 4 | `.name` on a function reference: direct, local, parameter, after a generic call | 04a, 04b, 04c, 04e | broken | **broken** | **broken** |
-| 5 | expect subclass checked against an actual-only abstract member | 05 | broken | **broken** | **broken** |
-| 6 | Default argument reads another assembly's internal companion | 06 | broken | **broken** | **broken** |
-| 7 | `Int? ?: Int?`, `"${intOrNull ?: "??"}"` (LocalDateTime.parse) (tmyt/dotkt#2632) | 07 | broken | **broken** | **broken** |
-| 8 | Suspend call in `try` in a loop runs once (GetContextAsync loop) (tmyt/dotkt#2624) | 08e, 08d, 08c | broken | **broken** | **broken** |
-| 9a | Imported inline suspend fun with a capturing lambda (suspendCancellableCoroutine) | 09f, 09a | broken | **broken** | **broken** |
-| 9b | Inline suspend fun, lambda reads an imported generic class's property (sleepWhile) | 09g | broken | **broken** | **broken** |
-| 9c | Constructor reference to a private nested class | 09c | broken | **broken** | **broken** |
-| 10 | `callsInPlace` and "missing return" across assemblies | 10b, 10c | broken | fixed | fixed |
-| 11 | `True`, `4` as text | 11 | by design | by design | by design |
-| 12 | `::InnerClass` over a delegated generic interface (coil) | 12 | broken | fixed | fixed |
-| 14 | Class implementing `ComparableTimeMark` | 14 | works | **broken, regression** | **broken** |
-| 15 | Discarded `T?` result of a suspend lambda (`runBlocking { withTimeoutOrNull … }`) | 15 | broken | **broken** | **broken** |
-| 16 | `s.substring(n)` passed directly to a stdlib function that takes a `CharSequence` | 16 | broken | **broken** | **broken** |
-| 17 | Function value or function reference (not a lambda literal) converted to a Kotlin `fun interface`: `flow.collect(meter::update)`, `sortedWith(::byLength)` | 17, 17b, 17d, 17e, 17f | broken | **broken** | **broken** |
-| 17c | A lambda converted to a `fun interface` with a `@Composable` method (`TextFieldDecorator`, every `BasicTextField`): bug 17 in code from the Compose plugin | 17c | broken | **broken** | BLOCKED |
-| 18 | Generic interface method with function-typed parameters and stack arguments, x64 JIT only | 18 | broken | **broken** | **broken** |
-| 19 | `try { return block() } finally {}` in an inline function, inlined into a suspend lambda | 19 | broken | **broken** | **broken** |
-| 20 | Suspend lambda, or reference to a suspend function, in the arguments of `this(...)` or a superclass constructor, also `object : Base({ … })` | 20 | broken | **broken** | **broken** |
-| 21 | `for` over a .NET type that is `IEnumerable<KeyValuePair<K, V>>` | 21 | works | **broken, regression** | **broken** |
-| 22 | Initializer of an `object` or companion runs code that reads the same object, also in a default argument (every `AnimatedContent`) | 22 | broken | **broken** | **broken** |
-| 23 | Class implementing `MutableMap.MutableEntry<String, V>`, one argument fixed and one generic | 23 | broken | **broken** | **broken** |
-| 24 | `x?.genericCall()` that returns a nullable number or Boolean (`map?.get(k)`), see below for the rule (tmyt/dotkt#2632) | 24 | broken | **broken** | **broken** |
-| 24b | The same with a nullable function value: `f?.invoke(3)` that returns `Int?` or `Long?` (tmyt/dotkt#2632) | 24b | broken | **broken** | **broken** |
-| 25 | `a.containsAll(b.map { … })`: an argument computed by an inline function | 25 | works | **broken, regression** | **broken** |
-| 26 | `nullableEnum!!.ordinal` and comparisons with it, always 1 (tmyt/dotkt#2633) | 26 | broken | **broken** | **broken** |
-| 26b | The same in code from the Compose plugin: enum parameters that are nullable or have a default (tmyt/dotkt#2633) | 26b | not run | **broken** | BLOCKED |
-| 27 | `finally` skipped or run twice when another thread resumes the coroutine very early (tmyt/dotkt#2634) | 27 | broken | **broken** | **broken** |
-| 28 | Suspend function: `?: return`, `?: throw`, `!!` in a `for` over a range or an array run once, before the loop (tmyt/dotkt#2637) | 28 | broken | **broken** | **broken** |
-| 28b | The same when the expression uses the loop variable (also `repeat { … return … }`): build error (tmyt/dotkt#2637) | 28b | broken | **broken** | **broken** |
-| 29 | `x as? SomeEnum`, also for .NET enums | 29 | broken | **broken** | **broken** |
-| 30 | `@Serializable class C<T : Bound>`: the generated serializer has no bound | 30 | not run | **broken** | BLOCKED |
-| 31 | `x?.Value` on a .NET getter that returns `[MaybeNull] T`, with a primitive `T` (`ThreadLocal<Int>`, `AsyncLocal<Int>`) | 31 | broken | **broken** | **broken** |
-| 32 | Any call of a function with `<T : Int?>` or `<T : SomeEnum?>` | 32 | broken | **broken** | **broken** |
-| 33 | A `suspendCoroutineUninterceptedOrReturn` block reads a local after another thread has resumed the coroutine | 33 | broken | **broken** | **broken** |
-| 33b | `await()` on a struct awaiter that reads its own fields after scheduling the continuation | 33b | broken | **broken** | **broken** |
-| 34 | `===` with a nullable enum or number: true for different values, false for the same entry | 34 | broken | **broken** | **broken** |
-| 34b | `===` with an enum as `Any` or generic `T`: false for the same entry; `AtomicReference.compareAndSet` on it never succeeds, `update` never ends | 34b | broken | **broken** | **broken** |
-| 34c | The same in Compose: `PausedComposition.resume` always throws; atomicfu `compareAndSet` and `update` | 34c | not run | **broken** | BLOCKED |
-| 35 | `i as? Int` when `i` is already an `Int?` (ends the process, exit code 139) or an `Int` | 35 | broken | **broken** | **broken** |
-| 36 | `.name` and `.ordinal` of a nullable enum that is null, without a check (compiler plugins, suppressed errors) | 36 | broken | **broken** | **broken** |
-| 37 | A local function that writes a captured `var`, called with a suspend call in an argument | 37 | broken | **broken** | **broken** |
-| 38 | `break` or `continue` in the condition of a `do … while` | 38 | broken | **broken** | **broken** |
-| 39 | A spread argument with a suspend call behind it, `f("a", *list, fetch())` | 39 | works | **broken, regression** | **broken** |
-| 40 | `CharSequence` as a type argument: `1 to text`, `map.getValue(k)`, `list.filter { }`, member `tool.id(text)`; `list.contains(text)` is false; a suspend `f<CharSequence>("abc")` (40b), any generic function when the project has its own `CharSequence` class (40c) | 40; 40b, 40c | broken | **broken** | **broken** |
-| 41 | A local `List<*>` `var` that is assigned again is read as its first value's type | 41 | not run | works | not run |
-| 42 | `stackBuffer { }` as a later operand of an expression | 42 | not run | **broken** | not run |
-| 43 | A nullable Kotlin function passed to a .NET delegate parameter: build error | 43a, 43b | build error | **broken** | **broken** |
-| 44 | Any function value passed to a parameter `Function<*>` or `Function<*>?` | 44 | broken | **broken** | **broken** |
-| 45 | An object of a class that implements a function type: passed to star-projected members, erased writes, `remove` (tmyt/dotkt#2636) | 45 | partly: star-projected members work | **broken, regression** | **broken** |
-| 45b | The same object read from a collection (`list[0] === f`, `contains`, equal maps) or passed to `List<F>.Add` of .NET; a known limit | 45b | broken | **broken** | **broken** |
-| 46 | A function value that a generic call returns as `T?`, passed on directly: `call(f.takeIf { on })` (tmyt/dotkt#2639) | 46 | broken, but a setter works | **broken** | **broken** |
-| 47 | A local is taken for another one with the same generated name: build error (tmyt/dotkt#2635) | 47 | build error | **broken** | **broken** |
-| 48 | `size`, `isEmpty()` and `[i]` through `List<T>` use reflection on every call: about 900 bytes (tmyt/dotkt#2638) | 48 | broken | **broken** | **broken** |
-| 49 | A default argument that uses a `MutableList<*>` or `MutableMap<String, *>`, in a function or class with a type parameter: kotc stops | 49 | works | **broken, regression** | **broken** |
-| 50 | A star-projected local of a .NET list with two list types or none, initialized by a cast, captured, or assigned in a local function | 50 | broken | **broken** | **broken** |
-| 51 | An index or `contains` argument on a `List` with an early return, a condition, `try` or an inlined call: `list[i ?: return null]`, `list[list.count { … }]`; build error | 51a–51d, 51f, 51i–51k; controls 51e, 51g, 51h, 51l | works | **broken, regression** | **broken** |
-| 52 | `buffer[i] += x` and `buffer[i]++` on a `stackBuffer`: kotc stops | 52 | build error | **broken** | **broken** |
-| 53 | `is IntArray` and `as? IntArray` accept an array of enums; an array of unsigned numbers counts as the signed one | 53 | broken | **broken** | **broken** |
-| 54 | A suspend lambda that ends in a generic result `T?`, in a function with another return type: `withContext(io) { map[key] } != null`; the same fault as 15 and 19; 54b: `f<CharSequence> { "abc" }` in a project with its own `CharSequence` class | 54, 54b | broken | **broken** | **broken** |
-| 55 | A reference to an ordinary function as a suspend function: `flow.onEach(meter::update)`; 55b: to a local function, build error | 55, 55b | broken | **broken** | **broken** |
-| 56 | A suspend override, `open` member or interface default with its own type parameter that makes a suspend call and uses `T?`, builds a `List<T>`, or drops a generic result `T`: build error | 56; controls 56b | build error | **broken** | **broken** |
-| 57 | `x ?: return@f "abc"` in a lambda that returns `CharSequence`, in a project with its own `CharSequence` class | 57 | broken | **broken** | **broken** |
-| 58 | Reference to a property of type `T?` for a value type: `list.map(Box<Int>::value)` | 58 | works | **broken, regression** | **broken** |
-| 59 | A property reference as the result of a suspend lambda, used as a function: `val f: (Item) -> Int = start { Item::size }` | 59 | broken | **broken** | **broken** |
-| 60 | A suspend function value with a `CharSequence` parameter: a `StringBuilder` as the argument; 60b: also a `String`, in a project with its own `CharSequence` class | 60, 60b | broken; 60b works | **broken; 60b regression** | **broken** |
-| 61 | A suspend inline function with a `crossinline` suspend lambda, in a generic member of a generic class, when the lambda uses a value of both type parameters | 61; control 61b | broken | **broken** | **broken** |
-| 62 | `arrayOfNulls<Int>(n) as Array<Int>`, so also `combine(listOf(flows)) { array -> … }` with a value type | 62; 62b without coroutines | broken | **broken** | **broken** |
-| 63 | A string from a .NET member without nullable annotations, passed directly to a stdlib function that takes a `CharSequence`: `server.Text().split(" ")` | 63 | broken | **broken** | **broken** |
-| 64 | A lambda in a `catch` block of a suspend function reads the exception, and the block makes a suspend call: `catch (e: Exception) { withContext(main) { show(e.message) } }`: build error | 64 | build error | **broken** | **broken** |
-| 65 | A `crossinline` suspend lambda inside another one, in a function with two type parameters, when the inner one uses only one of them: build error | 65 | build error | **broken** | **broken** |
-| AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** |
+| # | Bug | Repro | 0.9.37 | 0.9.41 | main | 0.9.42-beta1 |
+|---|---|---|---|---|---|---|
+| 1 | Arithmetic with a narrower left operand, compared directly (tmyt/dotkt#2631) | 01a, 01c, 01d | broken | **broken** | **broken** | unchanged |
+| 2 | Covariant generic override (vectorize), see below for the trigger | 02e, 02g, 02h, 02f (across assemblies) | broken | **broken** | **broken** | unchanged |
+| 3 | Extension property on `CharSequence` | 03a, 03b | build error | **broken, worse: garbage or crash** | **broken** | unchanged |
+| 4 | `.name` on a function reference: direct, local, parameter, after a generic call | 04a, 04b, 04c, 04e | broken | **broken** | **broken** | unchanged |
+| 5 | expect subclass checked against an actual-only abstract member | 05 | broken | **broken** | **broken** | unchanged |
+| 6 | Default argument reads another assembly's internal companion | 06 | broken | **broken** | **broken** | unchanged |
+| 7 | `Int? ?: Int?`, `"${intOrNull ?: "??"}"` (LocalDateTime.parse) (tmyt/dotkt#2632) | 07 | broken | **broken** | **broken** | unchanged |
+| 8 | Suspend call in `try` in a loop runs once (GetContextAsync loop) (tmyt/dotkt#2624) | 08e, 08d, 08c | broken | **broken** | **broken** | **fixed** |
+| 9a | Imported inline suspend fun with a capturing lambda (suspendCancellableCoroutine) | 09f, 09a | broken | **broken** | **broken** | unchanged |
+| 9b | Inline suspend fun, lambda reads an imported generic class's property (sleepWhile) | 09g | broken | **broken** | **broken** | unchanged |
+| 9c | Constructor reference to a private nested class | 09c | broken | **broken** | **broken** | unchanged |
+| 10 | `callsInPlace` and "missing return" across assemblies | 10b, 10c | broken | fixed | fixed | fixed |
+| 11 | `True`, `4` as text | 11 | by design | by design | by design | by design |
+| 12 | `::InnerClass` over a delegated generic interface (coil) | 12 | broken | fixed | fixed | fixed |
+| 14 | Class implementing `ComparableTimeMark` | 14 | works | **broken, regression** | **broken** | **fixed** |
+| 15 | Discarded `T?` result of a suspend lambda (`runBlocking { withTimeoutOrNull … }`) | 15 | broken | **broken** | **broken** | unchanged |
+| 16 | `s.substring(n)` passed directly to a stdlib function that takes a `CharSequence` | 16 | broken | **broken** | **broken** | unchanged |
+| 17 | Function value or function reference (not a lambda literal) converted to a Kotlin `fun interface`: `flow.collect(meter::update)`, `sortedWith(::byLength)` | 17, 17b, 17d, 17e, 17f | broken | **broken** | **broken** | unchanged |
+| 17c | A lambda converted to a `fun interface` with a `@Composable` method (`TextFieldDecorator`, every `BasicTextField`): bug 17 in code from the Compose plugin | 17c | broken | **broken** | BLOCKED | not run yet |
+| 18 | Generic interface method with function-typed parameters and stack arguments, x64 JIT only | 18 | broken | **broken** | **broken** | unchanged |
+| 19 | `try { return block() } finally {}` in an inline function, inlined into a suspend lambda | 19 | broken | **broken** | **broken** | unchanged |
+| 20 | Suspend lambda, or reference to a suspend function, in the arguments of `this(...)` or a superclass constructor, also `object : Base({ … })` | 20 | broken | **broken** | **broken** | unchanged |
+| 21 | `for` over a .NET type that is `IEnumerable<KeyValuePair<K, V>>` | 21 | works | **broken, regression** | **broken** | **fixed** |
+| 22 | Initializer of an `object` or companion runs code that reads the same object, also in a default argument (every `AnimatedContent`) | 22 | broken | **broken** | **broken** | unchanged |
+| 23 | Class implementing `MutableMap.MutableEntry<String, V>`, one argument fixed and one generic | 23 | broken | **broken** | **broken** | unchanged |
+| 24 | `x?.genericCall()` that returns a nullable number or Boolean (`map?.get(k)`), see below for the rule (tmyt/dotkt#2632) | 24 | broken | **broken** | **broken** | unchanged |
+| 24b | The same with a nullable function value: `f?.invoke(3)` that returns `Int?` or `Long?` (tmyt/dotkt#2632) | 24b | broken | **broken** | **broken** | unchanged |
+| 25 | `a.containsAll(b.map { … })`: an argument computed by an inline function | 25 | works | **broken, regression** | **broken** | unchanged |
+| 26 | `nullableEnum!!.ordinal` and comparisons with it, always 1 (tmyt/dotkt#2633) | 26 | broken | **broken** | **broken** | unchanged |
+| 26b | The same in code from the Compose plugin: enum parameters that are nullable or have a default (tmyt/dotkt#2633) | 26b | not run | **broken** | BLOCKED | not run yet |
+| 27 | `finally` skipped or run twice when another thread resumes the coroutine very early (tmyt/dotkt#2634) | 27 | broken | **broken** | **broken** | unchanged |
+| 28 | Suspend function: `?: return`, `?: throw`, `!!` in a `for` over a range or an array run once, before the loop (tmyt/dotkt#2637) | 28 | broken | **broken** | **broken** | unchanged |
+| 28b | The same when the expression uses the loop variable (also `repeat { … return … }`): build error (tmyt/dotkt#2637) | 28b | broken | **broken** | **broken** | unchanged |
+| 29 | `x as? SomeEnum`, also for .NET enums | 29 | broken | **broken** | **broken** | unchanged |
+| 30 | `@Serializable class C<T : Bound>`: the generated serializer has no bound | 30 | not run | **broken** | BLOCKED | not run yet |
+| 31 | `x?.Value` on a .NET getter that returns `[MaybeNull] T`, with a primitive `T` (`ThreadLocal<Int>`, `AsyncLocal<Int>`) | 31 | broken | **broken** | **broken** | unchanged |
+| 32 | Any call of a function with `<T : Int?>` or `<T : SomeEnum?>` | 32 | broken | **broken** | **broken** | unchanged |
+| 33 | A `suspendCoroutineUninterceptedOrReturn` block reads a local after another thread has resumed the coroutine | 33 | broken | **broken** | **broken** | unchanged |
+| 33b | `await()` on a struct awaiter that reads its own fields after scheduling the continuation | 33b | broken | **broken** | **broken** | unchanged |
+| 34 | `===` with a nullable enum or number: true for different values, false for the same entry | 34 | broken | **broken** | **broken** | unchanged |
+| 34b | `===` with an enum as `Any` or generic `T`: false for the same entry; `AtomicReference.compareAndSet` on it never succeeds, `update` never ends | 34b | broken | **broken** | **broken** | unchanged |
+| 34c | The same in Compose: `PausedComposition.resume` always throws; atomicfu `compareAndSet` and `update` | 34c | not run | **broken** | BLOCKED | not run yet |
+| 35 | `i as? Int` when `i` is already an `Int?` (ends the process, exit code 139) or an `Int` | 35 | broken | **broken** | **broken** | unchanged |
+| 36 | `.name` and `.ordinal` of a nullable enum that is null, without a check (compiler plugins, suppressed errors) | 36 | broken | **broken** | **broken** | unchanged |
+| 37 | A local function that writes a captured `var`, called with a suspend call in an argument | 37 | broken | **broken** | **broken** | unchanged |
+| 38 | `break` or `continue` in the condition of a `do … while` | 38 | broken | **broken** | **broken** | unchanged |
+| 39 | A spread argument with a suspend call behind it, `f("a", *list, fetch())` | 39 | works | **broken, regression** | **broken** | unchanged |
+| 40 | `CharSequence` as a type argument: `1 to text`, `map.getValue(k)`, `list.filter { }`, member `tool.id(text)`; `list.contains(text)` is false; a suspend `f<CharSequence>("abc")` (40b), any generic function when the project has its own `CharSequence` class (40c) | 40; 40b, 40c | broken | **broken** | **broken** | unchanged |
+| 41 | A local `List<*>` `var` that is assigned again is read as its first value's type | 41 | not run | works | not run | unchanged |
+| 42 | `stackBuffer { }` as a later operand of an expression | 42 | not run | **broken** | not run | unchanged |
+| 43 | A nullable Kotlin function passed to a .NET delegate parameter: build error | 43a, 43b | build error | **broken** | **broken** | unchanged |
+| 44 | Any function value passed to a parameter `Function<*>` or `Function<*>?` | 44 | broken | **broken** | **broken** | unchanged |
+| 45 | An object of a class that implements a function type: passed to star-projected members, erased writes, `remove` (tmyt/dotkt#2636) | 45 | partly: star-projected members work | **broken, regression** | **broken** | unchanged |
+| 45b | The same object read from a collection (`list[0] === f`, `contains`, equal maps) or passed to `List<F>.Add` of .NET; a known limit | 45b | broken | **broken** | **broken** | unchanged |
+| 46 | A function value that a generic call returns as `T?`, passed on directly: `call(f.takeIf { on })` (tmyt/dotkt#2639) | 46 | broken, but a setter works | **broken** | **broken** | unchanged |
+| 47 | A local is taken for another one with the same generated name: build error (tmyt/dotkt#2635) | 47 | build error | **broken** | **broken** | unchanged |
+| 48 | `size`, `isEmpty()` and `[i]` through `List<T>` use reflection on every call: about 900 bytes (tmyt/dotkt#2638) | 48 | broken | **broken** | **broken** | unchanged |
+| 49 | A default argument that uses a `MutableList<*>` or `MutableMap<String, *>`, in a function or class with a type parameter: kotc stops | 49 | works | **broken, regression** | **broken** | unchanged |
+| 50 | A star-projected local of a .NET list with two list types or none, initialized by a cast, captured, or assigned in a local function | 50 | broken | **broken** | **broken** | unchanged |
+| 51 | An index or `contains` argument on a `List` with an early return, a condition, `try` or an inlined call: `list[i ?: return null]`, `list[list.count { … }]`; build error | 51a–51d, 51f, 51i–51k; controls 51e, 51g, 51h, 51l | works | **broken, regression** | **broken** | unchanged |
+| 52 | `buffer[i] += x` and `buffer[i]++` on a `stackBuffer`: kotc stops | 52 | build error | **broken** | **broken** | unchanged |
+| 53 | `is IntArray` and `as? IntArray` accept an array of enums; an array of unsigned numbers counts as the signed one | 53 | broken | **broken** | **broken** | unchanged |
+| 54 | A suspend lambda that ends in a generic result `T?`, in a function with another return type: `withContext(io) { map[key] } != null`; the same fault as 15 and 19; 54b: `f<CharSequence> { "abc" }` in a project with its own `CharSequence` class | 54, 54b | broken | **broken** | **broken** | unchanged |
+| 55 | A reference to an ordinary function as a suspend function: `flow.onEach(meter::update)`; 55b: to a local function, build error | 55, 55b | broken | **broken** | **broken** | unchanged |
+| 56 | A suspend override, `open` member or interface default with its own type parameter that makes a suspend call and uses `T?`, builds a `List<T>`, or drops a generic result `T`: build error | 56; controls 56b | build error | **broken** | **broken** | unchanged |
+| 57 | `x ?: return@f "abc"` in a lambda that returns `CharSequence`, in a project with its own `CharSequence` class | 57 | broken | **broken** | **broken** | unchanged |
+| 58 | Reference to a property of type `T?` for a value type: `list.map(Box<Int>::value)` | 58 | works | **broken, regression** | **broken** | unchanged |
+| 59 | A property reference as the result of a suspend lambda, used as a function: `val f: (Item) -> Int = start { Item::size }` | 59 | broken | **broken** | **broken** | unchanged |
+| 60 | A suspend function value with a `CharSequence` parameter: a `StringBuilder` as the argument; 60b: also a `String`, in a project with its own `CharSequence` class | 60, 60b | broken; 60b works | **broken; 60b regression** | **broken** | unchanged |
+| 61 | A suspend inline function with a `crossinline` suspend lambda, in a generic member of a generic class, when the lambda uses a value of both type parameters | 61; control 61b | broken | **broken** | **broken** | unchanged |
+| 62 | `arrayOfNulls<Int>(n) as Array<Int>`, so also `combine(listOf(flows)) { array -> … }` with a value type | 62; 62b without coroutines | broken | **broken** | **broken** | unchanged |
+| 63 | A string from a .NET member without nullable annotations, passed directly to a stdlib function that takes a `CharSequence`: `server.Text().split(" ")` | 63 | broken | **broken** | **broken** | unchanged |
+| 64 | A lambda in a `catch` block of a suspend function reads the exception, and the block makes a suspend call: `catch (e: Exception) { withContext(main) { show(e.message) } }`: build error | 64 | build error | **broken** | **broken** | unchanged |
+| 65 | A `crossinline` suspend lambda inside another one, in a function with two type parameters, when the inner one uses only one of them: build error | 65 | build error | **broken** | **broken** | unchanged |
+| 66 | An `object` expression in a `for` loop, with an `if`, `when` or loop in one of its methods: build error | 66; controls 66b | build error | **broken** | not run | unchanged |
+| AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** | unchanged |
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
 [KotlinClrBindingAttribute] must annotate ...`), so 08c, 08d and 09a are `BLOCKED` there. 08e and 09f are the same bugs with the
@@ -167,7 +169,7 @@ sources and the dumped IR; the compiler was not changed. "Confirmed" means that 
 8. **Silently wrong:** the second iteration skips the call and reuses the first result, even when nothing suspends;
    `runCatching` too. *Workaround:* move the whole `try` into its own suspend function. *Code (confirmed):*
    `B/Lowering/Coroutines/SuspendColdLowering/SuspendColdLowering.Source.Engine.cs:212`, a `try` starts with a jump on
-   `dotkt$sm$label`, which nothing resets after a resume.
+   `dotkt$sm$label`, which nothing resets after a resume. Fixed in 0.9.42-beta1.
 9. a: `inline splice: cannot splice ... MC:stray-local`, `B/Lowering/Closures/InlineExpansion/InlineExpansion.Materialization.cs:80`;
    *workaround:* call it from a function that is not inline. b: `unresolved CIR type generic parameter at index 1`, same file, line 21:
    the `dotkt$inlmat…$Closure` keeps a type argument of the inlined frame (confirmed in the CIR); *workaround:* make the
@@ -175,6 +177,7 @@ sources and the dumped IR; the compiler was not changed. "Confirmed" means that 
    the file class; *workaround:* a lambda.
 14. `'kotlin.Comparable`1 ... compareTo(T)' has no shipped counterpart`, `B/Metadata/ReferenceMetadataIndex/ReferenceMetadataIndex.cs:2416`
     (an alias helper that became static is refused as the slot's twin). *Workaround:* leave the class out.
+    Fixed in 0.9.42-beta1.
 15. `InvalidCastException` to the *enclosing* function's return type. *Workaround:* put the result in a `val` inside the
     lambda. *Code (confirmed):* `B/Lowering/Generics/NullableTvErasureCallRealign/NullableTvErasureCallRealign.SourceUses.cs:116`
     visits a suspend lambda's body with the enclosing method's context, so its `return` (line 255) is converted to that
@@ -332,8 +335,26 @@ the next builds. The same for 42 with an early exit in a suspend function; the o
     it):* `B/Lowering/Closures/InlineExpansion/InlineExpansion.Suspend.cs:111` compares the capture types of the two lambdas; the inner one
     probably numbers its type parameters on its own.
 
+66. `conflicting type declarations for 'dotkt$obj0'`; on 0.9.37 `duplicate declaration identity … in nullable-witness analysis`. Not with
+    `while`, `repeat`, or an `if` that is a value. *Workaround:* create the object in a function of its own. *Code (confirmed in the BIR):*
+    `K/BirEmitterControlFlow.kt:165` emits the loop body twice, and the two copies differ in the `id` of their labels, which
+    `Equivalent` in `B/Binding/Identity/DeclarationSelectionCustody.cs` does not allow for.
+
 57 to 61 and 63 are the same on main at a14aa08d and in build 6; so is 62b on main and 62 in build 6. 61, 64 and 65 are the same on
 main at ad8e25344 (0.9.42-beta1) and in build 6. In 60b, 0.9.37 is right.
+
+### 0.9.42-beta1
+
+Published packages against 0.9.41, every entry except the four named below, comparing the text of every check: Linux x64 (all), macOS arm64 (entries that
+start with 0, 2 and 3, and 383 smaller programs). **Nothing is worse. Fixed: 8, 14 and 21** (tmyt/dotkt#2624, #2625, #2626), nothing else.
+The programs in `issues/`, both real libraries below and the 46,789 NativeAOT results (Linux x64) are the same as on 0.9.41 too.
+
+- Packages built with 0.9.41 cannot be used with the beta. The only signs are `unresolved reference 'kotlinx'` (or `'androidx'`) and the
+  NuGet warning NU1608. `run.sh` takes DotKtX.Coroutines 0.9.20-beta1 for it. 17c, 26b, 30 and 34c
+  need Compose or serialization, which have no package for the beta.
+- 27 (`finally`, tmyt/dotkt#2634) is as frequent as before for the same number of suspensions: 115 of 45,000 runs of twenty `try` blocks in a row
+  skipped a `finally` on 0.9.41, 132 on the beta (busy arm64 machine). But a loop with `try { suspendCall() } finally { … }` now really suspends in
+  every round, so it is exposed for the first time: 91 of 45,000 loops of twenty rounds skipped one, 0 on 0.9.41.
 
 **Patched build 6** (0.9.42-bierdav.6) against 0.9.41, Linux x64: nothing is worse. Fixed besides what build 5 fixes: 45, 25, 51
 with every shape (51a–51l) and one check of 50 (a variable assigned in a local function). The regressions of build 5 are gone: 41,
