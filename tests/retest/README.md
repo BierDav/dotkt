@@ -64,6 +64,7 @@ The last column compares the published beta with 0.9.41, see [below](#0942-beta1
 | 38 | `break` or `continue` in the condition of a `do … while` | 38 | broken | **broken** | **broken** | unchanged |
 | 39 | A spread argument with a suspend call behind it, `f("a", *list, fetch())` | 39 | works | **broken, regression** | **broken** | unchanged |
 | 40 | `CharSequence` as a type argument: `1 to text`, `map.getValue(k)`, `list.filter { }`, member `tool.id(text)`; `list.contains(text)` is false; a suspend `f<CharSequence>("abc")` (40b), any generic function when the project has its own `CharSequence` class (40c) | 40; 40b, 40c | broken | **broken** | **broken** | unchanged |
+| 40d | A `CharSequence` through an ordinary generic function of the same project, `same(text).length` | 40d | works | works | **broken at 8cdcff085, new** | works |
 | 41 | A local `List<*>` `var` that is assigned again is read as its first value's type | 41 | not run | works | not run | unchanged |
 | 42 | `stackBuffer { }` as a later operand of an expression | 42 | not run | **broken** | not run | unchanged |
 | 43 | A nullable Kotlin function passed to a .NET delegate parameter: build error | 43a, 43b | build error | **broken** | **broken** | unchanged |
@@ -106,7 +107,7 @@ The last column compares the published beta with 0.9.41, see [below](#0942-beta1
 | 79 | `Array(n) { suspendCall() }` in a suspend function: build error | 79 | build error | **build error** | **build error** | not run |
 | 80 | `class S<T> : AbstractList<T?>()`, a list of nullable elements in a class of its own: build error | 80 | works | **build error, regression** | **build error, regression** | not run |
 | 81 | `object : Driver by driver` for an interface whose property carries `@get:JvmName`: build error | 81 | build error | **build error** | **build error** | not run |
-| 82 | `ArrayList<ArrayList<Event<T>>>` as a type in a generic class: build error | 82 | works | **build error, regression** | **build error, regression** | not run |
+| 82 | `ArrayList<ArrayList<Int>>()`, any list of lists that is created with its type arguments: build error | 82 | works | **build error, regression** | **build error, regression** | not run |
 | 83 | `list.remove(::receive)` after `list.add(::receive)`: two references to the same method of the same object are not equal, so nothing is removed | 83 | broken | **broken** | **broken** | not run |
 | 84 | `flow.mapNotNull { it.second }` in the initializer of a generic class whose flow holds `T?`: build error | 84 | build error | **build error** | **build error** | not run |
 | 85 | `qualifiedName` of a nested class, asked of a `KClass` in a variable: `Outer+Inner`, not `Outer.Inner` | 85 | broken | **broken** | **broken** | not run |
@@ -127,6 +128,9 @@ The last column compares the published beta with 0.9.41, see [below](#0942-beta1
 | 101 | A function object used as a key or value in a subclass of a .NET dictionary can throw on assignment or go missing on lookup | 101 (`aot.sh` for NativeAOT) | broken | **broken** | **broken** | unchanged |
 | 102 | A function object passed directly to a `T` parameter, constructor or property of a generic .NET class (`Box<(Int) -> Int>().Method(key)`): the class gets the object where it expects a delegate, without an error at the call | 102 | partly: the property works | **broken** | **broken** | unchanged |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** | unchanged |
+
+**Main at 8cdcff085** (23 December, https://github.com/BierDav/dotkt/actions/runs/51378600330, Linux x64) is right in 1 to 3, 7, 8, 10, 12, 14 to 16, 19, 21, 24 to 29 except 26b, 33, 33b, 35, 37, 39, 41, 42, 46, 48, 49,
+51, 54, 58, 60, 63 and the enum part of 53. Everything else is unchanged, except 40d, which came with tmyt/dotkt#2682 (1e1b1a974; every merge since 995a52260 was packed and run, https://github.com/BierDav/dotkt/actions/runs/51386626623). The bugs that have no upstream issue are written up in [DRAFTS.md](DRAFTS.md); `drafts.py` runs its programs.
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
 [KotlinClrBindingAttribute] must annotate ...`), so 08c, 08d and 09a are `BLOCKED` there. 08e and 09f are the same bugs with the
