@@ -1,0 +1,93 @@
+# Builds libraries that DotKt compiles with a published DotKt version, runs their own tests, and then the entries of tests/retest
+# that need Compose or serialization. Publishes nothing.
+#   gh workflow run retest-libraries.yml -R BierDav/dotkt --ref clr/retest-0.9.41
+name: retest-libraries
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [ clr/retest-0.9.41 ]
+    paths: [ .github/workflows/retest-libraries.yml ]
+  workflow_dispatch:
+    inputs:
+      sdk: { description: Published DotKt version, default: 0.9.42-beta1 }
+      atomicfu: { description: Published DotKtX.AtomicFU built with it, default: 0.9.22-beta1 }
+      coroutines: { description: Published DotKtX.Coroutines built with it, default: 0.9.20-beta1 }
+
+env:
+  SDK: ${{ inputs.sdk || '0.9.42-beta1' }}
+  ATOMICFU: ${{ inputs.atomicfu || '0.9.22-beta1' }}
+  COROUTINES: ${{ inputs.coroutines || '0.9.20-beta1' }}
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - name: AtomicFU, with its tests
+        id: atomicfu
+        run: |
+          mkdir -p "$RUNNER_TEMP/logs"; cd "$RUNNER_TEMP"
+          git clone -q --depth 1 https://github.com/BierDav/dotktx.atomicfu
+          cd dotktx.atomicfu; git log -1 --format='%h %s'
+          sed -i -E "s/(\"DotKt\.Sdk(\.Mpp)?\": )\"[^\"]*\"/\1\"$SDK\"/" global.json; git diff --stat
+          time bash scripts/verify.sh 2>&1 | tee "$RUNNER_TEMP/logs/atomicfu.log"
+      - name: Serialization, with its tests
+        id: serialization
+        if: ${{ !cancelled() }}
+        run: |
+          cd "$RUNNER_TEMP"; git clone -q --depth 1 https://github.com/BierDav/dotktx.serialization
+          cd dotktx.serialization; git log -1 --format='%h %s'
+          sed -i -E "s/(\"DotKt\.Sdk(\.Mpp)?\": )\"[^\"]*\"/\1\"$SDK\"/" global.json; git diff --stat
+          time bash scripts/verify.sh 2>&1 | tee "$RUNNER_TEMP/logs/serialization.log"
+          bash scripts/pack.sh -p:Version=0.1.1-local > "$RUNNER_TEMP/logs/serialization-pack.log" 2>&1; ls artifacts/packages
+      - name: Compose
+        id: compose
+        if: ${{ !cancelled() }}
+        run: |
+          cd "$RUNNER_TEMP"; git clone -q --depth 1 -b clr/compose-ui https://github.com/BierDav/dotktx.compose
+          cd dotktx.compose; git log -1 --format='%h %s'
+          sed -i -E "s/(\"DotKt\.Sdk(\.Mpp)?\": )\"[^\"]*\"/\1\"$SDK\"/" global.json
+          sed -i -E -e "s|(<DotKtXAtomicFUVersion>)[^<]*|\1[$ATOMICFU]|" -e "s|(<DotKtXCoroutinesVersion>)[^<]*|\1[$COROUTINES]|" -e "s|(<DotKtXSerializationVersion>)[^<]*|\1[0.1.1-local]|" Directory.Build.props
+          git diff --stat; mkdir -p patched-feed; cp ../dotktx.serialization/artifacts/packages/*.nupkg patched-feed/
+          time bash scripts/ci.sh build 2>&1 | tail -40; cat artifacts/ci/errors.txt | cut -c1-500 | head -60
+          grep -vP '\tok$' artifacts/ci/build.tsv && exit 1 || true
+      - name: Compose, its tests
+        if: ${{ !cancelled() }}
+        run: |
+          cd "$RUNNER_TEMP/dotktx.compose"
+          sudo apt-get install -y -q libegl1 libgl1 libfontconfig1 fonts-dejavu-core > /dev/null
+          mkdir -p artifacts/native; gh release download ci-clr-native-desktop -R BierDav/skiko -p libskiko-linux-x64.so -O artifacts/native/libskiko.so --clobber
+          export LIBSKIKO=artifacts/native/libskiko.so; rc=0
+          bash scripts/ci.sh types || rc=1; bash scripts/ci.sh il || rc=1; bash scripts/ci.sh smoke || rc=1; bash scripts/ci.sh summary; exit $rc
+      - name: Entries that need Compose or serialization
+        if: ${{ !cancelled() }}
+        run: |
+          cd "$RUNNER_TEMP/dotktx.compose"
+          dotnet msbuild scripts/modules.proj -restore -t:PackModules -m -nologo -v:m -p:Configuration=Release > "$RUNNER_TEMP/logs/compose-pack.log" 2>&1 || tail -5 "$RUNNER_TEMP/logs/compose-pack.log"
+          feed="$RUNNER_TEMP/feed"; mkdir -p "$feed"
+          cp patched-feed/*.nupkg "$feed/"
+          for p in Annotation Collection Compose.Runtime Compose.Runtime.Annotation; do cp artifacts/packages/DotKtX.AndroidX.$p.0*.nupkg "$feed/"; done
+          get() { l="$(tr A-Z a-z <<<"$1")"; curl -sfL "https://dotkt.utatane.dev/nuget/flat/$l/$2/$l.$2.nupkg" -o "$feed/$1.$2.nupkg"; }
+          for p in DotKt.Sdk DotKt.Sdk.Mpp DotKt.Toolchain DotKt.Stdlib; do get $p "$SDK"; done
+          get DotKtX.AtomicFU "$ATOMICFU"; get DotKtX.Coroutines "$COROUTINES"; ls "$feed"
+          cd "$GITHUB_WORKSPACE"; for e in $(ls tests/retest | grep -E '^(17c|26b|30|34c)-'); do DOTKT_LOCAL_FEED="$feed" tests/retest/run.sh "$e" "$SDK" || true; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: libraries
+          path: |
+            ${{ runner.temp }}/logs
+            ${{ runner.temp }}/dotktx.compose/artifacts/ci
+            build/retest/*/*/result.tsv
+            build/retest/*/*/*.log
