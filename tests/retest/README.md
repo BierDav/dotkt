@@ -102,6 +102,7 @@ The last column compares the published beta with 0.9.41, see [below](#0942-beta1
 | 75 | A list that changes while a `for` loop runs over it: no `ConcurrentModificationException`, the loop goes on; `forEach` throws an `InvalidOperationException` | 75 | broken | **broken** | **broken** | unchanged |
 | 76 | `remove` with an element that the collection cannot contain, also an own `Map.Entry` in a copy of `map.entries`: an exception instead of false | 76 | broken | **broken** | **broken** | unchanged |
 | 77 | A `var` that is assigned twice and read in a local function, with an object that was created for another type argument (a shared empty collection): `InvalidCastException` | 77 | broken | **broken** | **broken** | unchanged |
+| 78 | An inline function discards a lambda result of type `Any?` and one arm of the final `if` calls a function returning `Unit` | 78 | broken | **broken** | **broken** | unchanged |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** | unchanged |
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
@@ -389,8 +390,12 @@ the next builds. The same for 42 with an early exit in a suspend function; the o
     `removeAll { it == x }`. *Code:* thrown in `starProjectionInvoke`, which passes the element on without checking its type.
 77. A lambda, a `val`, a field and a parameter are right. *Workaround:* a lambda in place of the local function. *Code (confirmed in the CIR):* the local function gets the
     variable by reference as `Box<String>`, so its value is cast to that type; elsewhere it is `Box$star`.
+78. `System.InvalidProgramException` before the branch runs. ILVerify reports `StackUnderflow`. The JVM executes `touch()` once.
+    *Workaround:* store the lambda result in a local variable, or end the lambda with `Unit`. A call without the conditional also works.
+    Related to tmyt/dotkt#701, which passes a Unit result directly to another function. Here the inline function discards the result.
+    Found in the test support for quackjs.
 
-22b and 67 to 77 come from quackjs, innertubex, multiplatform-settings, kotlinx.collections.immutable and glyphmind (`clr/` on `clr/dotkt` of BierDav/Metrolist). Every program passes on the JVM
+22b and 67 to 78 come from quackjs, innertubex, multiplatform-settings, kotlinx.collections.immutable and glyphmind (`clr/` on `clr/dotkt` of BierDav/Metrolist). Every program passes on the JVM
 (Kotlin 2.5.0). The column "main" means upstream main 228634090 with the ten fixes (51685f0b2) for them; build 6 gives the same.
 
 66 fails in build 6 too. 57 to 61 and 63 are the same on main at a14aa08d and in build 6; so is 62b on main and 62 in build 6. 61, 64 and 65 are the same on
