@@ -129,8 +129,8 @@ The last column compares the published beta with 0.9.41, see [below](#0942-beta1
 | 102 | A function object passed directly to a `T` parameter, constructor or property of a generic .NET class (`Box<(Int) -> Int>().Method(key)`): the class gets the object where it expects a delegate, without an error at the call | 102 | partly: the property works | **broken** | **broken** | unchanged |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** | unchanged |
 
-**Main at 8cdcff085** (23 December, https://github.com/BierDav/dotkt/actions/runs/51378600330, Linux x64) is right in 1 to 3, 7, 8, 10, 12, 14 to 16, 19, 21, 24 to 29 except 26b, 33, 33b, 35, 37, 39, 41, 42, 46, 48, 49,
-51, 54, 58, 60, 63 and the enum part of 53. Everything else is unchanged, except 40d, which came with tmyt/dotkt#2682 (1e1b1a974; every merge since 995a52260 was packed and run, https://github.com/BierDav/dotkt/actions/runs/51386626623). The bugs that have no upstream issue are written up in [DRAFTS.md](DRAFTS.md); `drafts.py` runs its programs.
+**Main at 906a90695** (23 December, https://github.com/BierDav/dotkt/actions/runs/51389374445, Linux x64) is right in 1 to 3, 7, 8, 10, 12, 14 to 17 except 17c, 19, 21, 22, 24 to 29 except 26b, 33, 33b, 35, 37, 39, 41 to 43, 46, 48, 49,
+51, 54, 55, 58, 60, 63, 92 (not 92c) and the enum part of 53. 17, 22, 43, 55 and 92 came with the last three merges, after 8cdcff085. The next two bring 66 (b67bae906) and 20 (7cfd0022a). Everything else is unchanged, except 40d, which came with tmyt/dotkt#2682 (1e1b1a974; every merge since 995a52260 was packed and run, https://github.com/BierDav/dotkt/actions/runs/51386626623). The bugs that have no upstream issue are written up in [DRAFTS.md](DRAFTS.md); `drafts.py` runs its programs.
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
 [KotlinClrBindingAttribute] must annotate ...`), so 08c, 08d and 09a are `BLOCKED` there. 08e and 09f are the same bugs with the
