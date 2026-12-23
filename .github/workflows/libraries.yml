@@ -1,4 +1,4 @@
-# The DotKtX libraries built and tested with the packages of plain main and of all nine fixes, then the entries of
+# The DotKtX libraries built and tested with the packages of plain main and of all ten fixes, then the entries of
 # tests/retest (clr/retest-0.9.41) that use them. Publishes nothing.
 name: libraries
 permissions: { contents: read, actions: read }
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [ { side: base, run: '51225726001' }, { side: fixed, run: '51226439659' } ]
+        include: [ { side: base, run: '51225726001' }, { side: fixed, run: '51253821318' } ]
     steps:
       - uses: actions/checkout@v4
         with: { ref: clr/retest-0.9.41 }
