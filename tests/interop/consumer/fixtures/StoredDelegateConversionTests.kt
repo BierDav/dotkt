@@ -6,6 +6,10 @@ import Delegobj.ArityCb1
 import Cbk.Transform
 import Cbk.GenericResult
 import CbkUnit.NullaryResult
+import RawDictionaryStores.DerivedKeys
+import RawDictionaryStores.SplitKeys
+import RawDictionaryStores.SplitLookup
+import RawDictionaryStores.SplitValues
 import StoredCallbacks.Legacy
 import kotlin.coroutines.*
 
@@ -170,6 +174,46 @@ class StoredDelegateConversionTests {
         map[function] = 2
         check(map.size == 1 && map[successor] == 2 && map.containsKey(function))
         check(map.remove(successor) == 2 && map.isEmpty())
+    }
+
+    // The raw members of this dictionary have object slots, so they get the object and not its delegate view.
+    @TestAttribute
+    @Suppress("UNCHECKED_CAST")
+    fun rawDictionaryStoresKeepTheIdentityOfFunctionObjects() {
+        val successor = Successor()
+        val keys = SplitKeys<(Int) -> Int>()
+        keys.Seed(successor as Any)
+        val erased = (keys as Any) as MutableMap<*, *>
+        check(erased.containsKey(successor as Any) && successor as Any in (erased as Map<Any?, *>).keys)
+        check((erased as Map<Any?, *>)[successor as Any] == 12 && erased.entries.single().value == 12)
+        val map = keys as MutableMap<(Int) -> Int, Int>
+        map[successor] = 7
+        check(map.size == 1 && map[successor] == 7 && keys.Has(successor as Any))
+        for (entry in map.entries) entry.setValue(8)
+        check(map.size == 1 && map[successor] == 8)
+        map.putAll(mapOf<(Int) -> Int, Int>(successor to 9))
+        check(map.size == 1 && map.remove(successor) == 9 && map.isEmpty() && !keys.Has(successor as Any))
+
+        val values = SplitValues<(Int) -> Int>()
+        val functions = values as MutableMap<Int, (Int) -> Int>
+        functions[1] = successor
+        check(values.Raw(1) === successor && functions.containsValue(successor) && functions[1]!!(1) == 2)
+    }
+
+    @TestAttribute
+    @Suppress("UNCHECKED_CAST")
+    fun eachRawDictionaryOperationUsesItsOwnSlots() {
+        val successor = Successor()
+        val lookup = SplitLookup<(Int) -> Int>()
+        (lookup as MutableMap<(Int) -> Int, Int>)[successor] = 1
+        check(lookup.Count == 1 && !(lookup as Map<(Int) -> Int, Int>).containsKey(successor))
+        check(lookup.Asked[lookup.Asked.Count - 1] === successor)
+        for (native in listOf(DerivedKeys<(Int) -> Int>(), System.Collections.Concurrent.ConcurrentDictionary<(Int) -> Int, Int>())) {
+            val map = native as MutableMap<(Int) -> Int, Int>
+            map[successor] = 1
+            check(map.size == 1 && map[successor] == 1 && map.containsKey(successor))
+            check(map.remove(successor) == 1 && map.isEmpty())
+        }
     }
 
     private fun <T> copy(source: Collection<T>): MutableList<T> = ArrayList(source)
