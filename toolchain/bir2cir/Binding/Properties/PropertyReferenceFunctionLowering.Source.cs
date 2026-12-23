@@ -146,14 +146,6 @@ static partial class PropertyReferenceFunctionLowering
                     ProcessBody(closure.Params.OrEmpty().Select(p => (p.Name.OrDefault(), p.Type.OrDefault())),
                         closure.Ret.OrDefault(), closure.Body.OrDefault());
                     return closure;
-                case BirNewSuspendLambda lambda:
-                    lambda.VisitCurrentFrameSlots(slot => slot.Replace(ProcessNode(slot.Value, context)));
-                    var enclosing = context.Ret;
-                    context.Ret = lambda.SuspendRet.OrDefault();
-                    for (var i = 0; i < lambda.Body.OrEmpty().Length; i++)
-                        lambda.Body.Value[i] = (IBirStatement)ProcessNode((BirGraphValue)lambda.Body.Value[i], context);
-                    context.Ret = enclosing;
-                    return lambda;
             }
             if (node is BirCallInstance call && FunctionSlotInvoke(call, context) is { } invoke) node = invoke;
 
