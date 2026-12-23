@@ -59,6 +59,11 @@ static partial class ClrMemberResolution
             callOwner, owner.Args, out _, out var declaration, out _, out var failure))
             throw new InvalidOperationException($"bir2cir: {context} [{call.Kind} {owner.Name}.{name}]: " +
                 $"frontend declaration identity '{kotlin.Identity}' {failure}");
+        if (ReferenceMetadataIndex.ListedRefusal is { } refusal)
+        {
+            ReferenceMetadataIndex.ListedRefusal = null;
+            Console.Error.WriteLine($"REFUSED {context} [{call.Kind} {owner.Name}.{name}]: {refusal}");
+        }
         CheckNativeWitness(refs, declaration, kotlin.NativeWitness);
         // Identity selected the MethodDef, not the receiver's instantiation
         // of its declaring type. Project through that actual call owner.

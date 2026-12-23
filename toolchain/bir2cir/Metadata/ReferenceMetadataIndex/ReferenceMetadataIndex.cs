@@ -629,6 +629,8 @@ sealed partial class ReferenceMetadataIndex : IDisposable
                 ?? ClrDeclarationMatching.MemberSigOf(this, p.ParameterType)).ToArray();
     }
 
+    [ThreadStatic] internal static string ListedRefusal;
+
     // Resolve the exact MethodDef named by the frontend-selected Kotlin declaration identity. The identity selects;
     // the semantic call signature only validates that the selected declaration still has the physical ABI this use
     // expects after every representation pass. A failed validation is not permission to search sibling overloads.
@@ -782,7 +784,9 @@ sealed partial class ReferenceMetadataIndex : IDisposable
                 + $"{semanticText} nor its physical parameter signature "
                 + $"({string.Join(",", selectedSignature.Select(type => type == null ? "<unresolved>" : TypeNode.ToJson(type)))}) "
                 + $"validates the call signature ({string.Join(",", callSignature.Select(TypeNode.ToJson))})";
-            return false;
+            // Diagnostic build: report the call, then go on with the MethodDef that the identity selected.
+            if (Environment.GetEnvironmentVariable("DOTKT_LIST_REFUSALS") == null || selectedSignature.Any(type => type == null)) return false;
+            ListedRefusal = failure;
         }
 
         declarationSignature = selectedSignature;
