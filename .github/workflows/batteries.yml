@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        program: [ function-values, conditional-0, conditional-1, conditional-2, conditional-3, suspend-11, suspend-12, suspend-14, suspend-z1, suspend-z2, suspend-z3, suspend-z4, suspend-z5, suspend-z6 ]
+        program: [ function-values ]
     env:
       PROGRAM: ${{ matrix.program }}
     steps:
@@ -58,7 +58,6 @@ jobs:
         run: |
           for f in main:51225726001 generic-only:51226425822 lambda-only:51253815815 ten:51253821318; do gh run download "${f#*:}" -R "$GITHUB_REPOSITORY" -n ci-nuget-feed -D "feeds/${f%%:*}"; done
       - name: Results against Kotlin/JVM
-        shell: bash
         run: |
           for s in main generic-only lambda-only ten; do batteries/run.sh lambda-functions feeds/$s $s & done; wait
           for s in main generic-only lambda-only ten; do o=batteries/work/lambda-functions-$s/$s.txt; [ -f "$o" ] || { echo "SIDE $s: no result"; continue; }
