@@ -113,6 +113,8 @@ The last column compares the published beta with 0.9.41, see [below](#0942-beta1
 | 86 | An object expression in a property of a generic class, whose superclass argument is an `if` over the class's constructor parameter: build error | 86 | build error | **build error** | **build error** | not run |
 | 87 | `c is Int && c < 14` with `c: Comparable<*>`, also the element type of `listOf(1, "a")`: the comparison is always false | 87 | broken | **broken** | **broken** | not run |
 | 88 | A suspend lambda written in the argument of a `crossinline` parameter that the inline function calls in an object or a lambda, as in `onDispose { scope.launch { … } }`: build error | 88; controls 88b | build error | **build error** | **build error** | not run |
+| 100 | A public field of a generic .NET class whose type argument is a function type (`Holder<(Int) -> Int>().Name`): right result, but IL that ILVerify rejects | 100 | works | **broken, regression** | **broken, regression** | unchanged |
+| 101 | An object of a class that implements a function type, as a key or value in a class derived from a .NET dictionary: exception or not found. Under NativeAOT five of the six stay broken with tmyt/dotkt#2652 | 101 (`aot.sh` for NativeAOT) | broken | **broken** | **broken** | unchanged |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** | unchanged |
 
 The published DotKtX.Coroutines 0.9.19 cannot be read by a toolchain packed from main (`dll2klib: trusted
@@ -157,13 +159,13 @@ Ordered by how likely ordinary Kotlin code is to hit them **without an error**. 
 | 18 | 85 | a class name as a key or in a log: `value::class.qualifiedName` | another text for nested classes, so a stored key doesn't match the other platforms' |
 | 19 | 3 | an extension property on `CharSequence` | garbage or a crash |
 
-These stop with an exception at run time: 68 (null in a range), 22b, 76, 77, 57 to 63, 54, 15 and 19 (value of a suspend lambda; 54 is by far the most common of them), 55 (function reference as a suspend
+These stop with an exception at run time: 68 (null in a range), 22b, 76, 77, 101, 57 to 63, 54, 15 and 19 (value of a suspend lambda; 54 is by far the most common of them), 55 (function reference as a suspend
 function), 22 (object read in its own initializer), 16
 (`substring` as `CharSequence`), 17 and 17c (function value, or `@Composable`
 lambda, as `fun interface`), 2 (generic override), 4 (`::f.name`), 29 (`as? SomeEnum`), 30 (serializer of a class with a
 bounded type parameter), 31, 32, 40, 9c, 23, 18 (x64 only). 35 ends the process. These stop the build: 67, 69, 73, 79 to 82, 84, 86, 28b, 56, 25, 21, 39, 14, 9a, 9b, 20, 38, 6, 5. 28b is by far the most common of them.
 
-33 and 33b are silent, but ordinary code is unlikely to hit them: `suspendCoroutine` and `suspendCancellableCoroutine` are safe.
+100 only matters to ILVerify. 33 and 33b are silent, but ordinary code is unlikely to hit them: `suspendCoroutine` and `suspendCancellableCoroutine` are safe.
 
 ## Errors, workarounds and likely code
 
@@ -435,6 +437,17 @@ main 995a52260; build 6 gives the same. The regressions 80 and 82 start with 0.9
 88. `inline splice: cannot splice MainKt.handle: lambda param … in a non-invoke position could not be materialized [reason=MC:unmaterializable-nested]`. A plain lambda in the same place builds,
     and so does a suspend lambda when the inline function calls the parameter directly. *Workaround:* make the suspend lambda before the call, or start it in a function of its own.
     *Code:* `HasUnmaterializableNested` in `InlineExpansion.Captures.cs` gives up on every suspend lambda in the argument. Found in the reorderable library, which Metrolist uses.
+100. `StackUnexpected: found Holder<Func<object, object>>, expected Holder<Func<int, int>>`, for reads and writes. The object is created with the erased function type, but the field is referenced in the
+    class with the exact one. The program runs correctly, so the repro looks at its own field references. With `String` as the type argument they are right. *Workaround:* none needed; a method or
+    property of the .NET class is right. *Code (from reading it):* ilemit takes the class from `OwnerType` of the field access, so bir2cir probably leaves it unerased. Found by the review test of
+    tmyt/dotkt#2652, whose gate runs ILVerify.
+101. `ArgumentException: The value "Successor" is not of type "System.Func`2[System.Object,System.Object]"` on a write, `null` and `false` on a read. A lambda is right. `Dictionary` and the others themselves
+    are bug 45. With the review state of tmyt/dotkt#2652 (7001c78e7, before main was merged in) all 11 checks pass on ordinary .NET. Under NativeAOT only the class derived from `Dictionary` does; those derived from `OrderedDictionary`,
+    `ConcurrentDictionary`, `SortedDictionary`, `SortedList` and `ReadOnlyDictionary` fail as on main, because the runtime can't name the inherited method without its metadata. Keeping that metadata for
+    all six fixes it too, but adds about 100 KB to every NativeAOT program that uses a map. *Workaround:* `val f: (Int) -> Int = key`, then `Add(f, 7)` of the .NET class, or a lambda.
+    *Code:* `rawMapImplementation` in `libraries/stdlib/clr/kotlin/collections/ClrNativeMapAccess.kt` of that pull request.
+
+100 and 101 were found while fixing tmyt/dotkt#2652. "main" means upstream main 995a52260, NativeAOT was run with .NET 10 on macOS arm64.
 
 66 fails in build 6 too. 57 to 61 and 63 are the same on main at a14aa08d and in build 6; so is 62b on main and 62 in build 6. 61, 64 and 65 are the same on
 main at ad8e25344 (0.9.42-beta1) and in build 6. In 60b, 0.9.37 is right.
