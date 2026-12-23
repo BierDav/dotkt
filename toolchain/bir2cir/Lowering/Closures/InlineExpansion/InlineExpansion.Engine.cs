@@ -87,7 +87,14 @@ sealed partial class InlineExpansion
             Frame = frame;
             if (node is BirCallInline { Pc.IsPresent: true } call)
             {
-                var replacement = ExpandInline(call);
+                IBirExpression replacement;
+                try { replacement = ExpandInline(call); }
+                catch (Exception error) when (Environment.GetEnvironmentVariable("DOTKT_LIST_REFUSALS") != null)
+                {
+                    // Diagnostic build: name every inline call that cannot be expanded, not only the first. The call throws when it runs.
+                    Console.Error.WriteLine($"REFUSED {frame.DiagnosticContext}: {error.Message.Split(" — under splice-all")[0]}");
+                    replacement = new BirThrowExpression { Value = new BirConstant { Type = new TypeNode.Nullable(new TypeNode.Fqn("kotlin.Nothing")), Value = new BirLiteral.NullLiteral() } };
+                }
                 occurrence.Replace((BirGraphValue)replacement);
                 Visit(occurrence, frame with { Depth = frame.Depth + 1 });
             }
