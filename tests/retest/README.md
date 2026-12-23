@@ -79,7 +79,7 @@ The last column compares the published beta with 0.9.41, see [below](#0942-beta1
 | 52 | `buffer[i] += x` and `buffer[i]++` on a `stackBuffer`: kotc stops | 52 | build error | **broken** | **broken** | unchanged |
 | 53 | `is IntArray` and `as? IntArray` accept an array of enums; an array of unsigned numbers counts as the signed one | 53 | broken | **broken** | **broken** | unchanged |
 | 54 | A suspend lambda that ends in a generic result `T?`, in a function with another return type: `withContext(io) { map[key] } != null`; the same fault as 15 and 19; 54b: `f<CharSequence> { "abc" }` in a project with its own `CharSequence` class | 54, 54b | broken | **broken** | **broken** | unchanged |
-| 55 | A reference to an ordinary function as a suspend function: `flow.onEach(meter::update)`; 55b: to a local function, build error | 55, 55b | broken | **broken** | **broken** | unchanged |
+| 55 | A reference to an ordinary function as a suspend function: `flow.onEach(meter::update)`; 55b: to a local function, 55c: to an extension function, build error | 55, 55b, 55c | broken | **broken** | **broken** | unchanged |
 | 56 | A suspend override, `open` member or interface default with its own type parameter that makes a suspend call and uses `T?`, builds a `List<T>`, or drops a generic result `T`: build error | 56; controls 56b | build error | **broken** | **broken** | unchanged |
 | 57 | `x ?: return@f "abc"` in a lambda that returns `CharSequence`, in a project with its own `CharSequence` class | 57 | broken | **broken** | **broken** | unchanged |
 | 58 | Reference to a property of type `T?` for a value type: `list.map(Box<Int>::value)` | 58 | works | **broken, regression** | **broken** | unchanged |
@@ -352,6 +352,8 @@ the next builds. The same for 42 with an early exit in a suspend function; the o
 55. `NotImplementedError: … the suspend function value is not a coroutine state machine`. References to suspend functions, function
     values and lambdas work. *Workaround:* a lambda. *Code (from reading it):* `K/BirEmitterLifts.kt:734` asks whether the referenced
     function is suspend, not whether a suspend function is expected. 55b gives one of two build errors, inside or outside a lambda.
+    55c, `flow.map(Name::loud)`: `Delegate slot parameter count differs from its construction`, without a file name; on 0.9.37 `newDelegate target … resolves to 0 exact local methods`. The
+    generated method has no parameter, but its body reads `p0`, the receiver. Found in Metrolist's `HomeViewModel.kt`; the same on main 995a52260 and with the ten fixes.
 56. `Unconsumed lowering fact on BirCallStatic` or `BirCallInstance`. The Compose port's `suspend-nullable-generic-try` is the same.
     *Workaround:* `within<Any?> { … } as T?`; for a list, an `ArrayList<Any?>` returned `as List<T>`. A generic helper does not
     help. *Code (from reading it):* `B/Lowering/Generics/NullableBodyDispatch.Typed.cs` creates `$nullableBody$N` without
