@@ -1,7 +1,7 @@
 {
- "commit": "7cfd0022a31bdf60797fb3c361f420e6d614c243",
- "issue": 2703,
- "time": "2026-12-23T17:56:44Z",
+ "commit": "c9c40800ab3ab6d10fbad06dc6e4d87c256ef1cb",
+ "issue": 2748,
+ "time": "2026-12-23T20:07:37Z",
  "outputs": {
   "1": "[a, B, c, D]\nB\n1",
   "2": "null",
@@ -39,7 +39,7 @@
   "25.4": "DOES NOT BUILD\nbir2cir: inline splice: cannot splice lib.LibKt.suspendSlot (pc=1 ga=0): lambda param '__inls13$block' in a non-invoke position could not be materialized \u2014 non-local-return or unlisted-capture carrier [reason=MC:stray-local] \u2014 under splice-all a callInline arrives for every inline+lambda call, so there is no fallback; fix the splice shape or the kotc gate.",
   "26": "DOES NOT BUILD\nDotKt.Toolchain.targets(495,5): error : ilemit failed (exit 1): ilemit: Main.kt:7: MainKt.main [newBoundDelegate]: unresolved CIR type generic parameter at index 1; bir2cir must provide the exact CLR generic-parameter frame\nilemit: Main.kt:7: MainKt.main [newBoundDelegate]: unresolved CIR type generic parameter at index 1; bir2cir must provide the exact CLR generic-parameter frame",
   "27": "DOES NOT BUILD\nbir2cir: Source generic index 4 does not belong to frame of arity 3",
-  "28": "DOES NOT BUILD\nbir2cir: bir2cir: app/Main.kt:3:1: main [callStatic lib.LibKt.keep]: frontend declaration identity '43d2a94dfb04487d9ec859b0a25e94a8:06000001' selects 'lib.LibKt.keep' but neither its semantic parameter signature ({\"t\":\"array\",\"elem\":{\"t\":\"fqn\",\"name\":\"kotlin.String\"}},{\"t\":\"tv\",\"scope\":\"method\",\"i\":0}) nor its physical parameter signature ({\"t\":\"array\",\"elem\":{\"t\":\"fqn\",\"name\":\"System.String\"}},{\"t\":\"fqn\",\"name\":\"System.Object\"}) validates the call signature ({\"t\":\"fqn\",\"name\":\"System.Array\",\"assembly\":\"System.Runtime\"},{\"t\":\"tv\",\"scope\":\"method\",\"i\":1})",
+  "28": "DOES NOT BUILD\nbir2cir: bir2cir: app/Main.kt:3:1: main [callStatic lib.LibKt.keep]: frontend declaration identity ':06000001' selects 'lib.LibKt.keep' but neither its semantic parameter signature ({\"t\":\"array\",\"elem\":{\"t\":\"fqn\",\"name\":\"kotlin.String\"}},{\"t\":\"tv\",\"scope\":\"method\",\"i\":0}) nor its physical parameter signature ({\"t\":\"array\",\"elem\":{\"t\":\"fqn\",\"name\":\"System.String\"}},{\"t\":\"fqn\",\"name\":\"System.Object\"}) validates the call signature ({\"t\":\"fqn\",\"name\":\"System.Array\",\"assembly\":\"System.Runtime\"},{\"t\":\"tv\",\"scope\":\"method\",\"i\":1})",
   "29": "DOES NOT BUILD\nbir2cir: MainKt.dotkt:mref:0: sanity: 'local' references undeclared local 'greeting' (no matching var/param in scope)",
   "30": "DOES NOT BUILD\nbir2cir: MainKt_message$sm.invokeSuspend: sanity: 'local' references undeclared local 'dotkt$local0' (no matching var/param in scope)",
   "31": "DOES NOT BUILD\nbir2cir: property override bridges do not form one unique CLR Property shape: owner=Small, property=config, accessor=get, bridge=dotkt$ovslot$config$0, association=dotkt$bridge$property$p0|{\"t\":\"fqn\",\"name\":\"lib.Config\",\"assembly\":\"lib\"}(), methods=dotkt$covar$get_config$0,dotkt$ovslot$config$0",

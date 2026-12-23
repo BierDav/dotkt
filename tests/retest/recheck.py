@@ -54,7 +54,7 @@ def il_errors(app):
     if "Verified" not in text and "Error(s)" not in text: raise SystemExit(f"ilverify said nothing usable: {text[:300]}")
     return "Error(s)" in text
 
-def plain(text): return re.sub(r"(?<![\w.>])/[^\s:;,)'\"]*/|:line \d+|0x[0-9a-f]+", "", text).strip()   # without the folders of this computer
+def plain(text): return re.sub(r"(?<![\w.>])/[^\s:;,)'\"]*/|:line \d+|0x[0-9a-f]+|\b[0-9a-f]{32}\b", "", text).strip()   # without module ids and the folders of this computer
 
 def verdict(number, text, right, il, before, out):
     lines = text.split("NativeAOT: ", 1)[-1].strip().splitlines()

@@ -1,54 +1,54 @@
-# Drafts for bugs without an upstream issue
+# The reports of 23 December 2026
 
-Nothing here is posted. Every program was run as it is written here, with `drafts.py` in this folder, on 0.9.37, 0.9.41, 0.9.42-beta1 and on tmyt/dotkt
-main at 7cfd0022a (2026-12-23, packed from source), and on the JVM (Kotlin 2.5.0) where it needs nothing of .NET. "All" under Versions means these four.
+Posted on tmyt/dotkt; the last column below has the issues. Every program was run as it is written here, with `drafts.py` in this folder, on 0.9.37, 0.9.41, 0.9.42-beta1 and on tmyt/dotkt
+main at c9c40800a (2026-12-23, packed from source), and on the JVM (Kotlin 2.5.0) where it needs nothing of .NET. "All" under Versions means these four.
 macOS arm64. Each program is a console project with `<Project Sdk="DotKt.Sdk/…">` and `net10.0`. `// lib/…` starts a file of a second Kotlin project that it references, `// net/…` a file of a C# project.
 "Table" is the number in [README.md](README.md), which has more cases and what is known about the cause.
 
-| # | Bug | Effect | Regression | Table |
-|---|---|---|---|---|
-| 1 | `sorted()`, `maxOf` and `binarySearch` order strings by the culture, not by their characters | **silent** |  | 72 |
-| 2 | A property that narrows `Long?` to `Long` is ignored when the base class is in another assembly | **silent** | since 0.9.38 | 70 |
-| 3 | `e is IndexOutOfBoundsException` is false for the exception of a list or a string | **silent** |  | 74 |
-| 4 | Two references to the same method of the same object are not equal, so a listener can't be removed | **silent** |  | 83 |
-| 5 | A reified function that is called with `T = Int?` passes `Int?` on where Kotlin infers `Int` | **silent** |  | 71 |
-| 6 | `it is Int && it < 14` is always false when the static type is `Comparable<*>` | **silent** |  | 87 |
-| 7 | A `for` loop over a list that changes goes on instead of throwing, and can run forever | **silent** |  | 75 |
-| 8 | An object that implements a function type is not converted when a generic .NET class takes it as `T` | **silent** |  | 102 |
-| 9 | `x in 1..9` throws when `x` is null | exception | since 0.9.38 | 68 |
-| 10 | A suspend lambda with two unused parameters throws `InvalidCastException` | exception |  | 94 |
-| 11 | A reference to a member of a private nested class throws `TypeAccessException` or `MethodAccessException` | exception |  | 95 and 9c |
-| 12 | A default argument that uses something internal of its library fails for callers in another assembly | exception or build error |  | 96, 96b and 6 |
-| 13 | `CharSequence` as a type argument: `(1 to text).second` throws `InvalidCastException` | exception, partly **silent** | on main | 40, 40b, 40c, 40d, and what is left of 54 and 57 |
-| 14 | `remove` with an element of another type throws instead of returning `false` | exception |  | 76 |
-| 15 | An inline function that ignores the result of its lambda: `InvalidProgramException` when the lambda ends in an `if` with a `Unit` branch | exception |  | 78 |
-| 16 | A `var` that is assigned again and read in a local function is cast to the wrong type | exception |  | 77 |
-| 17 | `.name` of a function reference doesn't build, or throws | build error or exception |  | 4 |
-| 18 | A class that implements `MutableMap.MutableEntry<String, V>` can't be loaded | exception |  | 23 |
-| 19 | A function with `<T : Int?>` can't be called | exception |  | 32 |
-| 20 | `local?.Value` on a `ThreadLocal<Int>` throws when `local` is null | exception |  | 31 |
-| 21 | A function value passed as `Function<*>` throws `InvalidCastException` | exception |  | 44 |
-| 22 | An object that implements a function type can't be a key or value in a subclass of a .NET dictionary | exception |  | 101 |
-| 23 | NativeAOT: the name of an enum entry and the companion of a class are not found, so serializers aren't either | exception, NativeAOT only |  | 97 and 98 |
-| 24 | `ArrayList<ArrayList<Int>>()` doesn't build | build error | since 0.9.38 | 82 |
-| 25 | "inline splice: cannot splice": four arguments that a `crossinline` parameter doesn't take when it is used inside an object or a lambda | build error |  | 88, 89, 90 and 9a |
-| 26 | The argument of a `crossinline` parameter reads a `T` of a generic class from another assembly: "unresolved CIR type generic parameter" | build error |  | 93, probably also 9b |
-| 27 | `flow.map { }` in a generic class, on a flow of `T?`, doesn't build | build error |  | 84 |
-| 28 | A call of an overloaded generic function with a `vararg`, from another assembly, doesn't build | build error | yes | 91 |
-| 29 | A reference to a local function that has a default argument: "undeclared local" | build error |  | 92c |
-| 30 | A lambda in a `catch` block reads the exception, and the block makes a suspend call: "undeclared local" | build error |  | 64 |
-| 31 | A class narrows a property that its base class, in another assembly, only inherits from an interface: "do not form one unique CLR Property shape" | build error |  | 69 |
-| 32 | `remove` on an own interface that extends `MutableSet` doesn't build | build error | since 0.9.38 | 73 |
-| 33 | A class that extends `AbstractList<T?>` doesn't build | build error | since 0.9.38 | 80 |
-| 34 | `Array(n) { suspendCall() }` in a suspend function doesn't build | build error |  | 79 |
-| 35 | An `object` expression in a property of a generic class, with an `if` in its superclass argument, doesn't build | build error |  | 86 |
-| 36 | A `crossinline` suspend lambda inside another one, in a function with two type parameters, doesn't build | build error |  | 65 |
-| 37 | `break` in the condition of a `do … while` doesn't build | build error |  | 38 |
-| 38 | `buffer[0] += 2` on a `stackBuffer` stops kotc | build error |  | 52 |
-| 39 | Multiplatform: a member that only the `actual` class declares is demanded from an `expect` subclass | build error |  | 5 |
-| 40 | `@get:JvmName` on a property of an interface stops the build | build error |  | 81 |
-| 41 | A local function in a `for` loop doesn't build | build error |  | 67 |
-| 42 | A public field of a generic .NET class is read through the wrong type when the type argument is a function | IL only | yes | 100 |
+| # | Bug | Effect | Regression | Table | Issue |
+|---|---|---|---|---|---|
+| 1 | `sorted()`, `maxOf` and `binarySearch` order strings by the culture, not by their characters | **silent** |  | 72 | #2708 |
+| 2 | A property that narrows `Long?` to `Long` is ignored when the base class is in another assembly | **silent** | since 0.9.38 | 70 | #2709 |
+| 3 | `e is IndexOutOfBoundsException` is false for the exception of a list or a string | **silent** |  | 74 | #2710 |
+| 4 | Two references to the same method of the same object are not equal, so a listener can't be removed | **silent** |  | 83 | #2711 |
+| 5 | A reified function that is called with `T = Int?` passes `Int?` on where Kotlin infers `Int` | **silent** |  | 71 | #2712 |
+| 6 | `it is Int && it < 14` is always false when the static type is `Comparable<*>` | **silent** |  | 87 | #2713 |
+| 7 | A `for` loop over a list that changes goes on instead of throwing, and can run forever | **silent** |  | 75 | #2714 |
+| 8 | An object that implements a function type is not converted when a generic .NET class takes it as `T` | **silent** |  | 102 | #2715 |
+| 9 | `x in 1..9` throws when `x` is null | exception | since 0.9.38 | 68 | #2716 |
+| 10 | A suspend lambda with two unused parameters throws `InvalidCastException` | exception |  | 94 | #2721 |
+| 11 | A reference to a member of a private nested class throws `TypeAccessException` or `MethodAccessException` | exception |  | 95 and 9c | #2722 |
+| 12 | A default argument that uses something internal of its library fails for callers in another assembly | exception or build error |  | 96, 96b and 6 | #2723 |
+| 13 | `CharSequence` as a type argument: `(1 to text).second` throws `InvalidCastException` | exception, partly **silent** | on main | 40, 40b, 40c, 40d, and what is left of 54 and 57 | #2707 |
+| 14 | `remove` with an element of another type throws instead of returning `false` | exception |  | 76 | #2724 |
+| 15 | An inline function that ignores the result of its lambda: `InvalidProgramException` when the lambda ends in an `if` with a `Unit` branch | exception |  | 78 | #2725 |
+| 16 | A `var` that is assigned again and read in a local function is cast to the wrong type | exception |  | 77 | #2726 |
+| 17 | `.name` of a function reference doesn't build, or throws | build error or exception |  | 4 | #2727 |
+| 18 | A class that implements `MutableMap.MutableEntry<String, V>` can't be loaded | exception |  | 23 | #2728 |
+| 19 | A function with `<T : Int?>` can't be called | exception |  | 32 | #2729 |
+| 20 | `local?.Value` on a `ThreadLocal<Int>` throws when `local` is null | exception |  | 31 | #2730 |
+| 21 | A function value passed as `Function<*>` throws `InvalidCastException` | exception |  | 44 | #2731 |
+| 22 | An object that implements a function type can't be a key or value in a subclass of a .NET dictionary | exception |  | 101 | #2732 |
+| 23 | NativeAOT: the name of an enum entry and the companion of a class are not found, so serializers aren't either | exception, NativeAOT only |  | 97 and 98 | #2733 |
+| 24 | `ArrayList<ArrayList<Int>>()` doesn't build | build error | since 0.9.38 | 82 | #2717 |
+| 25 | "inline splice: cannot splice": four arguments that a `crossinline` parameter doesn't take when it is used inside an object or a lambda | build error |  | 88, 89, 90 and 9a | #2734 |
+| 26 | The argument of a `crossinline` parameter reads a `T` of a generic class from another assembly: "unresolved CIR type generic parameter" | build error |  | 93, probably also 9b | #2735 |
+| 27 | `flow.map { }` in a generic class, on a flow of `T?`, doesn't build | build error |  | 84 | #2736 |
+| 28 | A call of an overloaded generic function with a `vararg`, from another assembly, doesn't build | build error | yes | 91 | #2718 |
+| 29 | A reference to a local function that has a default argument: "undeclared local" | build error |  | 92c | #2737 |
+| 30 | A lambda in a `catch` block reads the exception, and the block makes a suspend call: "undeclared local" | build error |  | 64 | #2738 |
+| 31 | A class narrows a property that its base class, in another assembly, only inherits from an interface: "do not form one unique CLR Property shape" | build error |  | 69 | #2739 |
+| 32 | `remove` on an own interface that extends `MutableSet` doesn't build | build error | since 0.9.38 | 73 | #2719 |
+| 33 | A class that extends `AbstractList<T?>` doesn't build | build error | since 0.9.38 | 80 | #2720 |
+| 34 | `Array(n) { suspendCall() }` in a suspend function doesn't build | build error |  | 79 | #2740 |
+| 35 | An `object` expression in a property of a generic class, with an `if` in its superclass argument, doesn't build | build error |  | 86 | #2741 |
+| 36 | A `crossinline` suspend lambda inside another one, in a function with two type parameters, doesn't build | build error |  | 65 | #2742 |
+| 37 | `break` in the condition of a `do … while` doesn't build | build error |  | 38 | #2743 |
+| 38 | `buffer[0] += 2` on a `stackBuffer` stops kotc | build error |  | 52 | #2744 |
+| 39 | Multiplatform: a member that only the `actual` class declares is demanded from an `expect` subclass | build error |  | 5 | #2745 |
+| 40 | `@get:JvmName` on a property of an interface stops the build | build error |  | 81 | #2746 |
+| 41 | A local function in a `for` loop doesn't build | build error |  | 67 | #2747 |
+| 42 | A public field of a generic .NET class is read through the wrong type when the type argument is a function | IL only | yes | 100 | #2748 |
 
 # Wrong result without an error
 
@@ -466,7 +466,7 @@ fun main() {
 
 A string goes through the `T` of a generic function or class and isn't a `dotkt$CharSequence` when it comes out.
 
-**New on main:** an ordinary generic function of the same project fails too. It is right on 0.9.37, 0.9.41 and 0.9.42-beta1, so no release has this yet. It came with #2682 (1e1b1a974); the merge before that is right.
+**New on main:** an ordinary generic function of the same project fails too. It is right on 0.9.37, 0.9.41 and 0.9.42-beta1, so no release has this yet. It came with #2682 (1e1b1a974); with the merge before that it is right.
 
 ```kotlin
 fun <T> same(value: T): T = value
@@ -735,7 +735,7 @@ public class Derived<K, V> : System.Collections.Generic.Dictionary<K, V> { }
 
 **Actual:** `` System.ArgumentException: The value "Next" is not of type "System.Func`2[System.Object,System.Object]" and cannot be used in this generic collection. ``
 
-`map[key]` and `containsKey` find nothing when the entry is there. Subclasses of `OrderedDictionary`, `ConcurrentDictionary`, `SortedDictionary`, `SortedList` and `ReadOnlyDictionary` do the same. .NET's own classes are part of #2636.
+`map[key]` and `containsKey` find nothing when the entry is there. Subclasses of `OrderedDictionary`, `ConcurrentDictionary`, `SortedDictionary`, `SortedList` and `ReadOnlyDictionary` do the same. .NET's own classes are part of #2636. The open #2652 solves those and leaves subclasses as they are.
 
 **Versions:** all.
 
@@ -777,7 +777,7 @@ fun main() {
 
 `EnumRuntime.kt` looks both up as fields by name, and NativeAOT drops the metadata of fields that nothing names. The first happens with enums that have a constructor parameter, also for `.ordinal` and through `T : Enum<T>`.
 
-The second stops `Json.encodeToString(song)` and `Json.decodeFromString<List<Song>>(…)`: every serializer that is looked up by its type. That lookup first fails with "`MethodInfo.MakeGenericMethod()` is not compatible with AOT compilation", like the calls in #2671, and with roots for those it reaches this one.
+The second stops `Json.encodeToString(song)` and `Json.decodeFromString<List<Song>>(…)`: every serializer that is looked up by its type. On 0.9.41 that lookup first fails with "`MethodInfo.MakeGenericMethod()` is not compatible with AOT compilation", and with roots for that it reaches this one.
 
 **Versions:** all. The serializers were run on 0.9.41 with DotKtX.Serialization 0.1.0; no published version can be used with main.
 
@@ -1000,7 +1000,7 @@ fun <T> keep(vararg keys: Int, value: T): T = value
 
 **Expected:** `made`
 
-**Actual:** `bir2cir: app/Main.kt:3:1: main [callStatic lib.LibKt.keep]: frontend declaration identity '…' selects 'lib.LibKt.keep' but neither its semantic parameter signature (…) nor its physical parameter signature (…) validates the call signature ({System.Array}, …)`
+**Actual:** `bir2cir: Main.kt:3:1: main [callStatic lib.LibKt.keep]: frontend declaration identity '…' selects 'lib.LibKt.keep' but neither its semantic parameter signature (…) nor its physical parameter signature (…) validates the call signature ({System.Array}, …)`
 
 `rememberSerializable` and `produceState` with five or more keys of Compose are of this kind. The overload with `Int`, functions that aren't generic, and a function without an overload build. #2592 and #2554 (closed) were the same check for function types.
 
@@ -1172,7 +1172,7 @@ fun main() {
 
 **Actual:** `bir2cir: Unconsumed lowering fact on BirCallStatic`
 
-#2678 (open) has the same message for a generic suspend override. Whether it is the same fault is not known.
+#2678 (closed) had the same message for a generic suspend override. #2704, which solved that, doesn't change this.
 
 **Versions:** all.
 
@@ -1270,7 +1270,7 @@ fun main() {
 
 **Expected:** `3`
 
-**Actual:** `kotc : error : BIR emit crashed for app/Main.kt: IllegalArgumentException: Instance call on Fqn(name=kotlin.clr.StackBuffer, …) has no selection`
+**Actual:** `kotc : error : BIR emit crashed for Main.kt: IllegalArgumentException: Instance call on Fqn(name=kotlin.clr.StackBuffer, …) has no selection`
 
 **Versions:** all.
 
