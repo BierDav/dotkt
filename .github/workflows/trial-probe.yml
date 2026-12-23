@@ -1,0 +1,60 @@
+# Does upstream main do what build 6 of the patched line does? Every generated program with both, against Kotlin/JVM where that can run it,
+# and the tests of build 6 that upstream doesn't have.
+name: trial-probe
+permissions: { contents: read }
+on:
+  push: { branches: [ probe/trial-4b9d5b8e0 ] }
+jobs:
+  program:
+    name: ${{ matrix.program }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        program: [ function-values, lambda-functions, conditional-0, conditional-1, conditional-2, conditional-3, suspend-11, suspend-12, suspend-14, suspend-z1, suspend-z2, suspend-z3, suspend-z4, suspend-z5, suspend-z6 ]
+    env: { PROGRAM: '${{ matrix.program }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - name: Packages of build 6 and of the trial
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release download ci-clr-patched-sdk -R BierDav/dotkt -p 'DotKt.*-bierdav.6.nupkg' -D feeds/base; echo 'build 6' > feeds/base/source-commit.txt
+          gh release download trial-4b9d5b8e0 -R BierDav/dotkt -p 'DotKt.*.nupkg' -D feeds/fixed; echo 'upstream main 4b9d5b8e0' > feeds/fixed/source-commit.txt
+      - name: Reference results on Kotlin/JVM
+        if: startsWith(matrix.program, 'suspend')
+        run: |
+          mkdir -p batteries/work; kotlinc -version
+          kotlinc "batteries/$PROGRAM/jvm.kt" -include-runtime -d "$RUNNER_TEMP/jvm.jar" 2> "$RUNNER_TEMP/k.log" || { grep error "$RUNNER_TEMP/k.log" | head; exit 1; }
+          rm "batteries/$PROGRAM/jvm.kt"; java -jar "$RUNNER_TEMP/jvm.jar" > "batteries/work/$PROGRAM-jvm.txt"
+      - name: Both compilers
+        run: |
+          batteries/run.sh "$PROGRAM" feeds/base base & a=$!; batteries/run.sh "$PROGRAM" feeds/fixed fixed & b=$!
+          wait $a || echo "base failed"; wait $b
+      - run: python3 batteries/compare.py "$PROGRAM" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'battery-${{ matrix.program }}', path: 'batteries/work/**/*.txt' }
+
+  tests:
+    name: tests that only build 6 has
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release download trial-4b9d5b8e0 -R BierDav/dotkt -p 'DotKt.*.nupkg' -D build/nuget-feed
+          f=tests/coroutines/fixtures/SuspendTryLoopTests.kt
+          curl -sfL "https://raw.githubusercontent.com/BierDav/dotkt/patched-0.9.42-bierdav.6/$f" -o $f
+          dotnet test tests/coroutines -v m --logger 'console;verbosity=normal' > test.log 2>&1 || { tail -60 test.log | cut -c1-400; exit 1; }
+          grep -c 'Passed .*TryLoop' test.log; tail -8 test.log
