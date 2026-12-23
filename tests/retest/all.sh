@@ -2,18 +2,21 @@
 # Run the whole table against one or more SDKs and print one column for each.
 #   tests/retest/all.sh <sdk>...        e.g.  all.sh 0.9.41 build:5        (--feed <sdk> only downloads its packages)
 # <sdk> is a released version, a directory with DotKt.*.nupkg (and DotKtX.*.nupkg) files, run:<id>, the `ci-nuget-feed` of a
-# verify run, or build:<n>, the patched packages <version>-bierdav.<n>; both from $FEED_REPO (default BierDav/dotkt; needs gh).
+# verify run, build:<n>, the patched packages <version>-bierdav.<n>, or trial:<commit>, upstream main packed at that commit; all from $FEED_REPO
+# (default BierDav/dotkt; needs gh).
 # JOBS sets how many repros run at once (default 3), ONLY is a regex on their names.
 # Exit 1 when a repro has more failures with a later SDK than with the first one, 2 when an SDK or a result is missing.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; build="$here/../../build"; mkdir -p "$build"; build="$(cd "$build" && pwd)"
-[[ $# -gt 0 ]] || { sed -n '2,9p' "$0"; exit 2; }
+[[ $# -gt 0 ]] || { sed -n '2,10p' "$0"; exit 2; }
 fetch() { # <sdk>: prints the directory with its packages, nothing for a released version
 	local repo="${FEED_REPO:-BierDav/dotkt}" feed=''
 	case "$1" in
 		run:*) feed="$build/feeds/${1#run:}"; [[ -d "$feed" ]] || gh run download "${1#run:}" -R "$repo" -n ci-nuget-feed -D "$feed" >&2 || return 1 ;;
 		build:*) feed="$build/feeds/build${1#build:}"
 			[[ -d "$feed" ]] || gh release download ci-clr-patched-sdk -R "$repo" -p "*-bierdav.${1#build:}.nupkg" -D "$feed" >&2 || return 1 ;;
+		trial:*) feed="$build/feeds/trial-${1#trial:}"
+			[[ -d "$feed" ]] || gh release download "trial-${1#trial:}" -R "$repo" -p '*.nupkg' -D "$feed" >&2 || return 1 ;;
 		*) [[ ! -d "$1" ]] || feed="$(cd "$1" && pwd)" ;;
 	esac
 	echo "$feed"
