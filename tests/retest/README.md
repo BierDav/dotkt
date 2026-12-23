@@ -332,7 +332,8 @@ the next builds. The same for 42 with an early exit in a suspend function; the o
     it):* `B/Lowering/Closures/InlineExpansion/InlineExpansion.Suspend.cs:111` compares the capture types of the two lambdas; the inner one
     probably numbers its type parameters on its own.
 
-57 to 61 and 63 to 65 are the same on main at a14aa08d and in build 6; so is 62b on main and 62 in build 6. In 60b, 0.9.37 is right.
+57 to 61 and 63 are the same on main at a14aa08d and in build 6; so is 62b on main and 62 in build 6. 61, 64 and 65 are the same on
+main at ad8e25344 (0.9.42-beta1) and in build 6. In 60b, 0.9.37 is right.
 
 **Patched build 6** (0.9.42-bierdav.6) against 0.9.41, Linux x64: nothing is worse. Fixed besides what build 5 fixes: 45, 25, 51
 with every shape (51a–51l) and one check of 50 (a variable assigned in a local function). The regressions of build 5 are gone: 41,
