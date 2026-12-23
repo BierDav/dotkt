@@ -18,6 +18,7 @@ class Owner<A>(val a: A) {
     suspend fun <C> swapped(c: C): String = "" + cross { c to a }
     suspend fun <C> inner(c: C): String = "" + cross { within { a to c } }
     suspend fun <C> nested(box: Box<C>): String = "" + cross { val c = box.get(); within { a to c } }
+    suspend fun <C> twoInner(x: Box<A>, y: Box<C>): String = cross { val p = cross { x.get() }; val q = cross { y.get() }; "$p $q" }
     suspend fun <C> onlyC(c: C): String = "" + cross { c to 1 }
     suspend fun <C> viaBox(box: Box<C>): String = "" + cross { a to box.get() }
     suspend fun member(n: Int): String = "" + cross { a to n }
@@ -35,6 +36,7 @@ fun main() {
     check("cross { within { a to c } }", "(a, 7)") { start { owner.inner(7) } }
     check("cross { val c = box.get(); within { a to c } }", "(a, 7)") { start { owner.nested(box) } }
     check("cross { a to box.get() }", "(a, 7)") { start { owner.viaBox(box) } }
+    check("cross { cross { x.get() }; cross { y.get() } }", "a 7") { start { owner.twoInner(Box("a"), box) } }
     check("control: cross { c to 1 }", "(7, 1)") { start { owner.onlyC(7) } }
     check("control: a member without a type parameter", "(a, 7)") { start { owner.member(7) } }
     check("control: not inline", "(a, 7)") { start { owner.notInline(7) } }
