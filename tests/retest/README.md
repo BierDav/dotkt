@@ -52,7 +52,7 @@ The last column compares the published beta with 0.9.41, see [below](#0942-beta1
 | 30 | `@Serializable class C<T : Bound>`: the generated serializer has no bound | 30 | not run | **broken** | BLOCKED | unchanged |
 | 31 | `x?.Value` on a .NET getter that returns `[MaybeNull] T`, with a primitive `T` (`ThreadLocal<Int>`, `AsyncLocal<Int>`) | 31 | broken | **broken** | **broken** | unchanged |
 | 32 | Any call of a function with `<T : Int?>` or `<T : SomeEnum?>` | 32 | broken | **broken** | **broken** | unchanged |
-| 33 | A `suspendCoroutineUninterceptedOrReturn` block reads a local after another thread has resumed the coroutine | 33 | broken | **broken** | **broken** | unchanged |
+| 33 | A `suspendCoroutineUninterceptedOrReturn` block reads a local after another thread has resumed the coroutine | 33; control 33c | broken | **broken** | **broken** | unchanged |
 | 33b | `await()` on a struct awaiter that reads its own fields after scheduling the continuation | 33b | broken | **broken** | **broken** | unchanged |
 | 34 | `===` with a nullable enum or number: true for different values, false for the same entry | 34 | broken | **broken** | **broken** | unchanged |
 | 34b | `===` with an enum as `Any` or generic `T`: false for the same entry; `AtomicReference.compareAndSet` on it never succeeds, `update` never ends | 34b | broken | **broken** | **broken** | unchanged |
@@ -249,8 +249,15 @@ sources and the dumped IR; the compiler was not changed. "Confirmed" means that 
     `NullableRepresentationMaterialization.Parameters.cs:114`.
 33. **Silently wrong**, but only for a local that is also needed after the suspension, such as the counter of a range loop.
     *Workaround:* read the local before passing on the continuation. *Code (from reading it):* such a local is a field of the
-    state machine, and the block uses that field. 33b: the awaiter is kept in a field too and `OnCompleted` is called on it
-    (`SuspendColdLowering.Await.Source.cs`); C# calls it on a local copy. No awaiter in .NET is known to read its fields so late.
+    state machine, and the block uses that field: `B/Lowering/Coroutines/SuspendColdLowering/SuspendColdLowering.Intrinsics.Source.cs:54`
+    puts the block into `invokeSuspend`, and `SuspendColdLowering.Source.Engine.cs:266` turns the read into a field read.
+    `suspendCoroutine`, `suspendCancellableCoroutine` (33c) and its internal form for channels and flows are safe: they hold an early
+    resume or cancel back until the block has finished. No block in the standard library, coroutines, ktor, coil, koin, haze, PowerSync,
+    SQLDelight or Compose reads a local after the hand-over that can still change; those in loops or with a `var` were checked by reading.
+    33b: the awaiter is kept in a field too and `OnCompleted` is called on it (`SuspendColdLowering.Await.Source.cs:94` and `:184`); C# calls
+    it on a local copy. If `OnCompleted` writes a field, it changes the awaiter of the next round, so the result can be wrong too. The
+    struct awaiters of .NET 10 (`Task`, `ValueTask`, `ConfigureAwait`, `Yield`) read their fields before they register the continuation.
+    33 and 33b do not depend on `$suspending` (27).
 34. **Silently wrong.** `!==` too. Right: two enums that are both not nullable, also in a suspend lambda and with a captured `var`,
     and comparisons with `null`. *Workaround:* `==`. *Code (from reading it):* `LowerIdentity` in
     `B/Lowering/Values/TypedPhysicalValueCoercion.cs:1565` compares two `Nullable<Level>` with `==`, which only sees whether both
