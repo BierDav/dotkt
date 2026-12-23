@@ -414,7 +414,8 @@ the next builds. The same for 42 with an early exit in a suspend function; the o
 22b and 67 to 78 come from quackjs, innertubex, multiplatform-settings, kotlinx.collections.immutable and glyphmind (`clr/` on `clr/dotkt` of BierDav/Metrolist). Every program passes on the JVM
 (Kotlin 2.5.0). The column "main" means upstream main 228634090 with the ten fixes (51685f0b2) for them; build 6 and main 995a52260 give the same.
 88 comes from there too; its column "main" means 995a52260.
-The regressions 68, 70 and 73 start with 0.9.38.
+The regressions 68, 70 and 73 start with 0.9.38. Each merge between v0.9.37 and v0.9.38 was packed and run (`bisect.yml` on `probe/bisect-0.9.38`), and these brought them in:
+68 with tmyt/dotkt#2473 (52fe46fcf), 70 with tmyt/dotkt#2341 (78ac4d8df), 73 with tmyt/dotkt#2512 (2a73e0302). The merge before each one is right.
 
 79. `bir2cir: Unconsumed lowering fact on BirCallStatic`. *Workaround:* `List(n) { … }.toTypedArray()` or a loop. *Code:* not looked for.
 80. `external base MethodImpl 'kotlin.collections.AbstractList`2.get' disagrees with its selected CLR name 'get_Item'`. `AbstractList<T>` is right. *Workaround:* a class in between,
