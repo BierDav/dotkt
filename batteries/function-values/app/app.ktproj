@@ -1,0 +1,2 @@
+<Project Sdk="DotKt.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><InvariantGlobalization>true</InvariantGlobalization></PropertyGroup>
+</Project>

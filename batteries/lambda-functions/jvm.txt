@@ -1,0 +1,36 @@
+case 1: yes
+case 2: no
+case 3: 2
+case 4: 6
+case 5: none
+case 6: [5, x!]
+case 7: 6
+case 8: 42
+case 9: n2
+case 10: 11
+case 11: -1
+case 12: 11
+case 13: none
+case 14: 1
+case 15: 4
+case 16: 210
+case 17: none10
+case 18: yes
+case 19: 5
+case 20: yes
+case 21: [v, null]
+case 22: [3, null]
+case 23: 1
+case 24: 0
+case 25: 4.5
+case 26: 7/12
+case 27: 21
+case 28: 40
+case 29: 16
+case 30: 10
+case 31: 18
+case 32: yes
+case 33: no
+case 34: 4
+case 35: 21
+case 36: none
