@@ -33,7 +33,7 @@ The last column compares the published beta with 0.9.41, see [below](#0942-beta1
 | 15 | Discarded `T?` result of a suspend lambda (`runBlocking { withTimeoutOrNull … }`) | 15 | broken | **broken** | **broken** | unchanged |
 | 16 | `s.substring(n)` passed directly to a stdlib function that takes a `CharSequence` | 16 | broken | **broken** | **broken** | unchanged |
 | 17 | Function value or function reference (not a lambda literal) converted to a Kotlin `fun interface`: `flow.collect(meter::update)`, `sortedWith(::byLength)` | 17, 17b, 17d, 17e, 17f | broken | **broken** | **broken** | unchanged |
-| 17c | A lambda converted to a `fun interface` with a `@Composable` method (`TextFieldDecorator`, every `BasicTextField`): bug 17 in code from the Compose plugin | 17c | broken | **broken** | BLOCKED | not run yet |
+| 17c | A lambda converted to a `fun interface` with a `@Composable` method (`TextFieldDecorator`, every `BasicTextField`): bug 17 in code from the Compose plugin | 17c | broken | **broken** | BLOCKED | unchanged |
 | 18 | Generic interface method with function-typed parameters and stack arguments, x64 JIT only | 18 | broken | **broken** | **broken** | unchanged |
 | 19 | `try { return block() } finally {}` in an inline function, inlined into a suspend lambda | 19 | broken | **broken** | **broken** | unchanged |
 | 20 | Suspend lambda, or reference to a suspend function, in the arguments of `this(...)` or a superclass constructor, also `object : Base({ … })` | 20 | broken | **broken** | **broken** | unchanged |
@@ -44,19 +44,19 @@ The last column compares the published beta with 0.9.41, see [below](#0942-beta1
 | 24b | The same with a nullable function value: `f?.invoke(3)` that returns `Int?` or `Long?` (tmyt/dotkt#2632) | 24b | broken | **broken** | **broken** | unchanged |
 | 25 | `a.containsAll(b.map { … })`: an argument computed by an inline function | 25 | works | **broken, regression** | **broken** | unchanged |
 | 26 | `nullableEnum!!.ordinal` and comparisons with it, always 1 (tmyt/dotkt#2633) | 26 | broken | **broken** | **broken** | unchanged |
-| 26b | The same in code from the Compose plugin: enum parameters that are nullable or have a default (tmyt/dotkt#2633) | 26b | not run | **broken** | BLOCKED | not run yet |
+| 26b | The same in code from the Compose plugin: enum parameters that are nullable or have a default (tmyt/dotkt#2633) | 26b | not run | **broken** | BLOCKED | unchanged |
 | 27 | `finally` skipped or run twice when another thread resumes the coroutine very early (tmyt/dotkt#2634) | 27 | broken | **broken** | **broken** | unchanged |
 | 28 | Suspend function: `?: return`, `?: throw`, `!!` in a `for` over a range or an array run once, before the loop (tmyt/dotkt#2637) | 28 | broken | **broken** | **broken** | unchanged |
 | 28b | The same when the expression uses the loop variable (also `repeat { … return … }`): build error (tmyt/dotkt#2637) | 28b | broken | **broken** | **broken** | unchanged |
 | 29 | `x as? SomeEnum`, also for .NET enums | 29 | broken | **broken** | **broken** | unchanged |
-| 30 | `@Serializable class C<T : Bound>`: the generated serializer has no bound | 30 | not run | **broken** | BLOCKED | not run yet |
+| 30 | `@Serializable class C<T : Bound>`: the generated serializer has no bound | 30 | not run | **broken** | BLOCKED | unchanged |
 | 31 | `x?.Value` on a .NET getter that returns `[MaybeNull] T`, with a primitive `T` (`ThreadLocal<Int>`, `AsyncLocal<Int>`) | 31 | broken | **broken** | **broken** | unchanged |
 | 32 | Any call of a function with `<T : Int?>` or `<T : SomeEnum?>` | 32 | broken | **broken** | **broken** | unchanged |
 | 33 | A `suspendCoroutineUninterceptedOrReturn` block reads a local after another thread has resumed the coroutine | 33 | broken | **broken** | **broken** | unchanged |
 | 33b | `await()` on a struct awaiter that reads its own fields after scheduling the continuation | 33b | broken | **broken** | **broken** | unchanged |
 | 34 | `===` with a nullable enum or number: true for different values, false for the same entry | 34 | broken | **broken** | **broken** | unchanged |
 | 34b | `===` with an enum as `Any` or generic `T`: false for the same entry; `AtomicReference.compareAndSet` on it never succeeds, `update` never ends | 34b | broken | **broken** | **broken** | unchanged |
-| 34c | The same in Compose: `PausedComposition.resume` always throws; atomicfu `compareAndSet` and `update` | 34c | not run | **broken** | BLOCKED | not run yet |
+| 34c | The same in Compose: `PausedComposition.resume` always throws; atomicfu `compareAndSet` and `update` | 34c | not run | **broken** | BLOCKED | unchanged for atomicfu; `resume` passes with our Compose sources, which work around it |
 | 35 | `i as? Int` when `i` is already an `Int?` (ends the process, exit code 139) or an `Int` | 35 | broken | **broken** | **broken** | unchanged |
 | 36 | `.name` and `.ordinal` of a nullable enum that is null, without a check (compiler plugins, suppressed errors) | 36 | broken | **broken** | **broken** | unchanged |
 | 37 | A local function that writes a captured `var`, called with a suspend call in an argument | 37 | broken | **broken** | **broken** | unchanged |
@@ -340,21 +340,26 @@ the next builds. The same for 42 with an early exit in a suspend function; the o
     `K/BirEmitterControlFlow.kt:165` emits the loop body twice, and the two copies differ in the `id` of their labels, which
     `Equivalent` in `B/Binding/Identity/DeclarationSelectionCustody.cs` does not allow for.
 
-57 to 61 and 63 are the same on main at a14aa08d and in build 6; so is 62b on main and 62 in build 6. 61, 64 and 65 are the same on
+66 fails in build 6 too. 57 to 61 and 63 are the same on main at a14aa08d and in build 6; so is 62b on main and 62 in build 6. 61, 64 and 65 are the same on
 main at ad8e25344 (0.9.42-beta1) and in build 6. In 60b, 0.9.37 is right.
 
 ### 0.9.42-beta1
 
-Published packages against 0.9.41, every entry except the four named below, comparing the text of every check: Linux x64 (all), macOS arm64 (entries that
+Published packages against 0.9.41, every entry, comparing the text of every check: Linux x64 (all), macOS arm64 (entries that
 start with 0, 2 and 3, and 383 smaller programs). **Nothing is worse. Fixed: 8, 14 and 21** (tmyt/dotkt#2624, #2625, #2626), nothing else.
-The programs in `issues/`, both real libraries below and the 46,789 NativeAOT results (Linux x64) are the same as on 0.9.41 too.
+kotlinx-datetime no longer has to leave out its `ComparableTimeMark` class. The programs in `issues/`, the failures of both real libraries below and the 46,789 NativeAOT results (Linux x64) are the same as on 0.9.41 too.
 
 - Packages built with 0.9.41 cannot be used with the beta. The only signs are `unresolved reference 'kotlinx'` (or `'androidx'`) and the
   NuGet warning NU1608. `run.sh` takes DotKtX.Coroutines 0.9.20-beta1 for it. 17c, 26b, 30 and 34c
-  need Compose or serialization, which have no package for the beta.
+  need Compose or serialization, which have no published package for the beta: they ran with packages built by
+  `retest-libraries.yml` (AtomicFU, serialization and Compose from BierDav, nothing published).
 - 27 (`finally`, tmyt/dotkt#2634) is as frequent as before for the same number of suspensions: 115 of 45,000 runs of twenty `try` blocks in a row
   skipped a `finally` on 0.9.41, 132 on the beta (busy arm64 machine). But a loop with `try { suspendCall() } finally { … }` now really suspends in
   every round, so it is exposed for the first time: 91 of 45,000 loops of twenty rounds skipped one, 0 on 0.9.41.
+
+- Libraries, with only the versions changed: AtomicFU and serialization build and pass their tests. All 66 modules of Compose (dotktx.compose
+  01b5c1c) build, every type loads and every method compiles; 23 of 24 test steps pass. `navigation3-smoke` stops in `entry<Home> { … }`:
+  `ComposableLambdaImpl cannot be converted to Func`4` in `starProjectionConstruct`, which is 45 (tmyt/dotkt#2636).
 
 **Patched build 6** (0.9.42-bierdav.6) against 0.9.41, Linux x64: nothing is worse. Fixed besides what build 5 fixes: 45, 25, 51
 with every shape (51a–51l) and one check of 50 (a variable assigned in a local function). The regressions of build 5 are gone: 41,
