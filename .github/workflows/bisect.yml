@@ -1,0 +1,72 @@
+# Finds the merges on upstream's main that brought table entries in: packs evenly spaced merges and runs the entries on each.
+#   gh workflow run bisect.yml --ref probe/bisect-0.9.38 -f from=<good> -f to=<bad> -f only='^(68|70|73)-' -f parts=18
+name: bisect
+permissions: { contents: read }
+on:
+  push:
+    branches: [ probe/bisect-0.9.38 ]
+    paths: [ .github/workflows/bisect.yml ]
+  workflow_dispatch:
+    inputs:
+      from: { default: v0.9.37 }
+      to: { default: v0.9.38 }
+      only: { default: '^(68|70|73)-' }
+      parts: { default: '18' }
+env:
+  FROM: ${{ inputs.from || 'v0.9.37' }}
+  TO: ${{ inputs.to || 'v0.9.38' }}
+  ONLY: ${{ inputs.only || '^(68|70|73)-' }}
+  PARTS: ${{ inputs.parts || '18' }}
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs: { commits: '${{ steps.list.outputs.commits }}' }
+    steps:
+      - run: git clone -q --bare --filter=tree:0 https://github.com/tmyt/dotkt up
+      - id: list
+        run: |
+          git -C up log --first-parent --reverse --format=%H "$FROM..$TO" > all; n=$(wc -l < all); echo "$n merges"
+          python3 - "$PARTS" >> "$GITHUB_OUTPUT" <<'P'
+          import json, sys
+          a = open("all").read().split(); parts = int(sys.argv[1])
+          picks = sorted({min(len(a) - 1, round((i + 1) * len(a) / (parts + 1)) - 1) for i in range(parts)} - {-1}) if len(a) > parts else range(len(a))
+          print("commits=" + json.dumps([{"n": f"{i + 1:03}", "sha": a[i]} for i in picks]))
+          P
+  try:
+    name: ${{ matrix.commit.n }} ${{ matrix.commit.sha }}
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix: { commit: '${{ fromJSON(needs.list.outputs.commits) }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: tmyt/dotkt, ref: '${{ matrix.commit.sha }}', path: src }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - run: cd src && make pack > pack.log 2>&1 || { tail -40 pack.log; exit 1; }
+      - run: |
+          feed="$(dirname "$(find "$PWD/src" -name 'DotKt.Toolchain.*.nupkg' | head -1)")"; rm -f "$feed"/*.snupkg
+          subject="$(git -C src log -1 --format=%s)"
+          tests/retest/all.sh "$feed" > table.md || true
+          grep '^| [0-9]' table.md | while read -r row; do echo "| ${{ matrix.commit.n }} | ${GITHUB_SHA:0:0}${{ matrix.commit.sha }} | $subject $row"; done | tee result.md >> "$GITHUB_STEP_SUMMARY"
+          cat table.md
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'result-${{ matrix.commit.n }}', path: result.md }
+  x64-78:
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: '${{ github.token }}', ONLY: '^78-' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - run: tests/retest/all.sh 0.9.41 build:6 0.9.42-beta1 | tee "$GITHUB_STEP_SUMMARY"
