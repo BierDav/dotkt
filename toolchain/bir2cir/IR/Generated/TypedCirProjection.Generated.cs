@@ -101,8 +101,16 @@ sealed partial class TypedCirProjection
         BirStackSet node => ProjectCirStackSet(node),
         BirUnsupportedExpression node => ProjectCirUnsupportedExpression(node),
         BirConstructorDefinition node => ProjectCirConstructorDefinition(node),
+        // Diagnostic build: name the node, and put null in its place.
+        _ when Environment.GetEnvironmentVariable("DOTKT_LIST_REFUSALS") != null => ProjectUnconsumed(value),
         _ => throw new InvalidOperationException("Unconsumed executable lowering node"),
     };
+
+    CirNode ProjectUnconsumed(BirGraphValue value)
+    {
+        Console.Error.WriteLine($"REFUSED node {value.GetType().Name}: unconsumed executable lowering node");
+        return ProjectNode(new BirConstant { Type = new TypeNode.Fqn("System.Object"), Value = new BirLiteral.NullLiteral() });
+    }
 
     ICirExpression ProjectExpression(IBirExpression value) => ProjectNode((BirGraphValue)value) as ICirExpression ?? throw new FormatException();
     ICirStatement ProjectStatement(IBirStatement value) => ProjectNode((BirGraphValue)value) as ICirStatement ?? throw new FormatException();
