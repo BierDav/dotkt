@@ -34,7 +34,7 @@ env:
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'clr/trial-*' ]
   pull_request:
   workflow_dispatch:
 
@@ -325,3 +325,18 @@ jobs:
         env:
           DOTKT_VERIFY_PREBUILT_FEED: '1'
         run: make verify-packaged-sdk
+
+  # ---- trial packages of upstream main (eng/trial/README.md) ---------------------------------------
+  # The SDK is published at once, so that the bug table can start; the gate above says whether it is any good.
+  trial_publish_sdk:
+    needs: prerequisites
+    if: startsWith(github.ref, 'refs/heads/clr/trial-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ci-nuget-feed, path: packages }
+      - run: python3 eng/trial/publish.py packages
+        env: { GH_TOKEN: '${{ github.token }}' }
