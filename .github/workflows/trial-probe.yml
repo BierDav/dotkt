@@ -56,5 +56,15 @@ jobs:
           gh release download trial-4b9d5b8e0 -R BierDav/dotkt -p 'DotKt.*.nupkg' -D build/nuget-feed
           f=tests/coroutines/fixtures/SuspendTryLoopTests.kt
           curl -sfL "https://raw.githubusercontent.com/BierDav/dotkt/patched-0.9.42-bierdav.6/$f" -o $f
-          dotnet test tests/coroutines -v m --logger 'console;verbosity=normal' > test.log 2>&1 || { tail -60 test.log | cut -c1-400; exit 1; }
-          grep -c 'Passed .*TryLoop' test.log; tail -8 test.log
+          dotnet test tests/coroutines -v m --logger 'trx;LogFileName=r.trx' --results-directory out > test.log 2>&1 || { tail -60 test.log | cut -c1-400; exit 1; }
+          tail -4 test.log
+          python3 - "$f" out/r.trx <<'EOF'
+          import re, sys, xml.etree.ElementTree as E
+          want = re.findall(r'@TestAttribute\s+fun (\w+)', open(sys.argv[1]).read())
+          ns = '{http://microsoft.com/schemas/VisualStudio/TeamTest/2010}'
+          root = E.parse(sys.argv[2]).getroot()
+          cls = {t.get('id'): t.find(ns + 'TestMethod').get('className') for t in root.iter(ns + 'UnitTest')}
+          got = {r.get('testName'): r.get('outcome') for r in root.iter(ns + 'UnitTestResult') if cls[r.get('testId')].split('.')[-1].split(',')[0] == 'SuspendTryLoopTests'}
+          for n in want: print(n, got.get(n, 'DID NOT RUN'))
+          sys.exit(not want or any(got.get(n) != 'Passed' for n in want))
+          EOF
