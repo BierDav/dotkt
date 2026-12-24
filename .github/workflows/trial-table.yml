@@ -1,0 +1,82 @@
+# The whole bug table, its NativeAOT entries and the programs of our issues on two trial SDKs of upstream main, linux-x64.
+name: trial-table
+permissions: { contents: read }
+on:
+  push: { branches: [ clr/trial-e74684daa-table ] }
+env:
+  GH_TOKEN: ${{ github.token }}
+  DOTNET_NOLOGO: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+jobs:
+  table:
+    name: table / ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: { part: [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 ] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - shell: bash
+        run: |
+          # Exit code 1 only says that something is worse than on 0.9.41; the comparison is made from the tables.
+          ONLY='^${{ matrix.part }}' tests/retest/all.sh 0.9.41 trial:4b9d5b8e0 trial:e74684daa | tee table.md || [ ${PIPESTATUS[0]} = 1 ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: table-${{ matrix.part }}
+          path: |
+            table.md
+            build/retest-all/*/*/*/result.tsv
+            build/retest-all/*/*/*/*.log
+  aot:
+    name: NativeAOT / ${{ matrix.sdk }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { sdk: [ 4b9d5b8e0, e74684daa ] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - shell: bash
+        run: |
+          export DOTKT_LOCAL_FEED="$(tests/retest/all.sh --feed trial:${{ matrix.sdk }})"
+          for e in 97-enum-members-native-aot 101-function-key-in-derived-dictionary 103-star-list-changes-native-aot; do
+            echo "=== $e"; bash tests/retest/$e/aot.sh 0.9.42-main.${{ matrix.sdk }}.1 linux-x64 2>&1 | cut -c1-300 || true
+          done | tee aot.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'aot-${{ matrix.sdk }}', path: aot.txt }
+  issues:
+    name: issue programs / ${{ matrix.sdk }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { sdk: [ 4b9d5b8e0, e74684daa ] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - shell: bash
+        run: |
+          dotnet tool install -g dotnet-ilverify > /dev/null
+          python3 tests/retest/recheck.py --rid linux-x64 --feed "$(tests/retest/all.sh --feed trial:${{ matrix.sdk }})" | tee recheck.txt || [ ${PIPESTATUS[0]} = 1 ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: issues-${{ matrix.sdk }}
+          path: |
+            recheck.txt
+            build/recheck/*/drafts.txt
+            build/recheck/*/outputs.json
