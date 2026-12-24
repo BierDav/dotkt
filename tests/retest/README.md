@@ -127,6 +127,7 @@ The last column compares the published beta with 0.9.41, see [below](#0942-beta1
 | 100 | A public field of a generic .NET class whose type argument is a function type (`Holder<(Int) -> Int>().Name`): right result, but IL that ILVerify rejects (tmyt/dotkt#2748) | 100 | works | **broken, regression** | **broken, regression** | unchanged |
 | 101 | A function object used as a key or value in a subclass of a .NET dictionary can throw on assignment or go missing on lookup (tmyt/dotkt#2732) | 101 (`aot.sh` for NativeAOT) | broken | **broken** | **broken** | unchanged |
 | 102 | A function object passed directly to a `T` parameter, constructor or property of a generic .NET class (`Box<(Int) -> Int>().Method(key)`): the class gets the object where it expects a delegate, without an error at the call (tmyt/dotkt#2715) | 102 | partly: the property works | **broken** | **broken** | unchanged |
+| 103 | NativeAOT: `removeLast`, `reverse`, `removeAll { }` and `asReversed` on a `MutableList<*>` (left over from tmyt/dotkt#2671) | 103 (`aot.sh`); right with the JIT | **broken** | **broken** | **broken at 4b9d5b8e0** | not run |
 | AOT | Sorting, `HashSet.contains`, `foldRight`, `removeAll {}` and others under NativeAOT, without extra roots | `aot-collections/` | not run | **broken** | **broken** | unchanged |
 
 **Main at 906a90695** (23 December, https://github.com/BierDav/dotkt/actions/runs/51389374445, Linux x64) is right in 1 to 3, 7, 8, 10, 12, 14 to 17 except 17c, 19, 21, 22, 24 to 29 except 26b, 33, 33b, 35, 37, 39, 41 to 43, 46, 48, 49,

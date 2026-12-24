@@ -49,6 +49,7 @@ macOS arm64. Each program is a console project with `<Project Sdk="DotKt.Sdk/…
 | 40 | `@get:JvmName` on a property of an interface stops the build | build error |  | 81 | #2746 |
 | 41 | A local function in a `for` loop doesn't build | build error |  | 67 | #2747 |
 | 42 | A public field of a generic .NET class is read through the wrong type when the type argument is a function | IL only | yes | 100 | #2748 |
+| 43 | NativeAOT: `reverse`, `removeLast`, `removeAll { }` and `asReversed` on a `MutableList<*>` throw | exception, NativeAOT only |  | 103 | not posted; left over from #2671 |
 
 # Wrong result without an error
 
@@ -782,6 +783,29 @@ The second stops `Json.encodeToString(song)` and `Json.decodeFromString<List<Son
 **Versions:** all. The serializers were run on 0.9.41 with DotKtX.Serialization 0.1.0; no published version can be used with main.
 
 **Workaround:** an rd.xml with `<Type Name="Tone" Dynamic="Required All" />` for every such enum and every companion (the types that `KotlinEnumRuntimeApiAttribute` and `KotlinCompanionInstanceAttribute` name), or passing the serializer, `Json.encodeToString(Song.serializer(), song)`.
+
+## 43. NativeAOT: `reverse`, `removeLast`, `removeAll { }` and `asReversed` on a `MutableList<*>` throw
+
+<!-- NativeAOT -->
+Table 103. Right with the JIT.
+
+```kotlin
+fun letters(): MutableList<*> = mutableListOf("a", "b", "c")
+
+fun main() {
+    println(letters().removeLast())
+}
+```
+
+**Expected:** `c`
+
+**Actual:** `` System.NotSupportedException: 'MainKt+dotkt$captured$0.Invoke[System.String,System.Object](System.Object)' is missing native code. MethodInfo.MakeGenericMethod() is not compatible with AOT compilation. ``
+
+`list.reverse()`, `list.removeAll { it == "b" }` and `list.asReversed()` do the same, and `list.reverse()` is right when the static type is `MutableList<String>`. What is missing is generated in the program itself, so `<TrimmerRootAssembly Include="DotKt.Stdlib" />` doesn't help. #2671 fixed the other collection operations.
+
+**Versions:** 0.9.37, 0.9.41 and main 4b9d5b8e0 (osx-arm64); main also on linux-x64 with ILCompiler 11.0.1. On 0.9.37 the message is `Missing star-projection method MainKt+dotkt$captured$0.Invoke …`.
+
+**Workaround:** `(list as MutableList<Any?>).removeLast()`.
 
 # Build errors
 

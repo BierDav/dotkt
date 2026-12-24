@@ -18,7 +18,7 @@ WORDS = {1: r"sorted\b|maxOf|binarySearch|culture|string (order|compar)", 2: r"n
     18: r"MutableEntry|Map\.Entry", 19: r"T : Int\?|nullable (upper )?bound", 20: r"ThreadLocal|safe.call", 21: r"Function<\*>", 22: r"dictionary", 23: r"NativeAOT|\bAOT\b|trim", 24: r"ArrayList<|nested (list|generic)|list of lists",
     25: r"splice|crossinline", 26: r"crossinline|unresolved CIR type", 27: r"Flow\b.*map|nullable.*generic class", 28: r"vararg|overload", 29: r"local function|undeclared local|::", 30: r"\bcatch\b|undeclared local", 31: r"CLR Property shape|narrow",
     32: r"MutableSet|\bremove\b", 33: r"AbstractList", 34: r"Array\(|suspend.*array", 35: r"object expression|anonymous (object|impl)|dotkt\$obj", 36: r"crossinline", 37: r"do.?while|\bbreak\b", 38: r"stackBuffer|StackBuffer", 39: r"multiplatform|expect\b|actual class",
-    40: r"JvmName", 41: r"local function|Duplicate local", 42: r"StackUnexpected|ILVerify.*field|public field"}
+    40: r"JvmName", 41: r"local function|Duplicate local", 42: r"StackUnexpected|ILVerify.*field|public field", 43: r"MutableList<\*>|removeLast|asReversed|MakeGenericMethod"}
 
 def gh(*args):
     r = subprocess.run(["gh", *args], capture_output=True, text=True)
