@@ -50,6 +50,7 @@ macOS arm64. Each program is a console project with `<Project Sdk="DotKt.Sdk/…
 | 41 | A local function in a `for` loop doesn't build | build error |  | 67 | #2747 |
 | 42 | A public field of a generic .NET class is read through the wrong type when the type argument is a function | IL only | yes | 100 | #2748 |
 | 43 | NativeAOT: `reverse`, `removeLast`, `removeAll { }` and `asReversed` on a `MutableList<*>` throw | exception, NativeAOT only |  | 103 | not posted; left over from #2671 |
+| 44 | An `ArrayList` or a set doesn't find a `CharSequence` that it contains | **silent** |  | 104 and what is left of 40 | not posted; left over from #2707 |
 
 # Wrong result without an error
 
@@ -276,6 +277,40 @@ The .NET class gets a `Next` where it expects a `Func<int, int>`. The call succe
 **Versions:** all. On 0.9.37 a property of type `T` is right.
 
 **Workaround:** `val f: (Int) -> Int = Next()`, then pass `f`.
+
+## 44. An `ArrayList` or a set doesn't find a `CharSequence` that it contains
+
+Table 104 and what is left of 40. Left over from #2707, which is closed.
+
+```kotlin
+fun main() {
+    val text: CharSequence = "abc"
+    println(arrayListOf(text).contains(text))
+    println(setOf(text, text).size)
+}
+```
+
+**Expected:** `true`, `1`
+
+**Actual:** `False`, `2`, without an error
+
+With `text: CharSequence = "abc"` also:
+
+| Code | Expected | Actual |
+|---|---|---|
+| `listOf(text, "x").contains(text)`, `setOf(text).contains(text)`, `hashSetOf(text).contains(text)` | `true` | `false` |
+| `mutableListOf(text).remove(text)` | `true` | `false` |
+| `arrayListOf(text).lastIndexOf(text)`, `mutableListOf(text).indexOf("abc")` | `0` | `-1` |
+| `listOf(text, text).distinct().size` | `1` | `2` |
+| `arrayListOf(text) == arrayListOf(text)` | `true` | `false` |
+
+`arrayOf(text).contains(text)` is `false` too, but right when the array is in a variable first. Also right are `listOf(text)` with a single element, `List<Any>`, and keys and values of maps.
+
+In a project that has a `CharSequence` class of its own, the same object is found, but an equal string isn't: `arrayListOf(text).contains("abc")` is `false`.
+
+**Versions:** 0.9.37, 0.9.41 and main e74684daa (osx-arm64; the last two also linux-x64). On 0.9.41 and main 4b9d5b8e0 `setOf(text)` and `listOf(text)` threw the `InvalidCastException` of #2707.
+
+**Workaround:** a `List<String>` or `Set<String>`, with `text.toString()`.
 
 # Exception at run time
 
@@ -803,7 +838,7 @@ fun main() {
 
 `list.reverse()`, `list.removeAll { it == "b" }` and `list.asReversed()` do the same, and `list.reverse()` is right when the static type is `MutableList<String>`. What is missing is generated in the program itself, so `<TrimmerRootAssembly Include="DotKt.Stdlib" />` doesn't help. #2671 fixed the other collection operations.
 
-**Versions:** 0.9.37, 0.9.41 and main 4b9d5b8e0 (osx-arm64); main also on linux-x64 with ILCompiler 11.0.1. On 0.9.37 the message is `Missing star-projection method MainKt+dotkt$captured$0.Invoke …`.
+**Versions:** 0.9.37, 0.9.41 and main 4b9d5b8e0 (osx-arm64), and main e74684daa (linux-x64). 4b9d5b8e0 also on linux-x64 with ILCompiler 11.0.1. On 0.9.37 the message is `Missing star-projection method MainKt+dotkt$captured$0.Invoke …`.
 
 **Workaround:** `(list as MutableList<Any?>).removeLast()`.
 
