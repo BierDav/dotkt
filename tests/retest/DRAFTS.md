@@ -16,7 +16,7 @@ macOS arm64. Each program is a console project with `<Project Sdk="DotKt.Sdk/…
 | 7 | A `for` loop over a list that changes goes on instead of throwing, and can run forever | **silent** |  | 75 | #2714 |
 | 8 | An object that implements a function type is not converted when a generic .NET class takes it as `T` | **silent** |  | 102 | #2715 |
 | 9 | `x in 1..9` throws when `x` is null | exception | since 0.9.38 | 68 | #2716 |
-| 10 | A suspend lambda with two unused parameters throws `InvalidCastException` | exception |  | 94 | #2721 |
+| 10 | A suspend lambda with two unused parameters throws `InvalidCastException` | exception |  | 94 | #2721; fixed in 0.9.42 (#2755) |
 | 11 | A reference to a member of a private nested class throws `TypeAccessException` or `MethodAccessException` | exception |  | 95 and 9c | #2722 |
 | 12 | A default argument that uses something internal of its library fails for callers in another assembly | exception or build error |  | 96, 96b and 6 | #2723 |
 | 13 | `CharSequence` as a type argument: `(1 to text).second` throws `InvalidCastException` | exception, partly **silent** | on main | 40, 40b, 40c, 40d, and what is left of 54 and 57 | #2707 |
@@ -49,8 +49,8 @@ macOS arm64. Each program is a console project with `<Project Sdk="DotKt.Sdk/…
 | 40 | `@get:JvmName` on a property of an interface stops the build | build error |  | 81 | #2746 |
 | 41 | A local function in a `for` loop doesn't build | build error |  | 67 | #2747 |
 | 42 | A public field of a generic .NET class is read through the wrong type when the type argument is a function | IL only | yes | 100 | #2748 |
-| 43 | NativeAOT: `reverse`, `removeLast`, `removeAll { }` and `asReversed` on a `MutableList<*>` throw | exception, NativeAOT only |  | 103 | not posted; left over from #2671 |
-| 44 | An `ArrayList` or a set doesn't find a `CharSequence` that it contains | **silent** |  | 104 and what is left of 40 | not posted; left over from #2707 |
+| 43 | NativeAOT: `reverse`, `removeLast`, `removeAll { }` and `asReversed` on a `MutableList<*>` throw | exception, NativeAOT only |  | 103 | #2774, left over from #2671; fixed on main (#2846), not in 0.9.42 |
+| 44 | An `ArrayList` or a set doesn't find a `CharSequence` that it contains | **silent** |  | 104 and what is left of 40 | #2775, left over from #2707; fixed in 0.9.42 (#2777) |
 
 # Wrong result without an error
 
