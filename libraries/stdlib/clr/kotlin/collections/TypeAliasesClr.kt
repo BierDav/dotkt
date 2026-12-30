@@ -179,8 +179,8 @@ private class ArrayListSubList<E>(
 @kotlin.clr.ClrTypeAlias("System.Collections.Generic.Dictionary", "System.Collections")
 internal abstract class ClrNativeHashMap<K, V> : MutableMap<K, V>
 
-@kotlin.clr.ClrTypeAlias("System.Collections.Generic.OrderedDictionary", "System.Collections")
-internal abstract class ClrNativeOrderedMap<K, V> : MutableMap<K, V>
+// ClrNativeOrderedMap (System.Collections.Generic.OrderedDictionary, .NET 9+) lives in
+// libraries/stdlib/clr-net9: it is compiled only when the stdlib targets net9.0 or later.
 
 
 @SinceKotlin("1.1")
